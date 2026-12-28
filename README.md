@@ -30,3 +30,16 @@ The warm-up measures how late your hits arrive and corrects for it, separately f
 During a fight a constant delay keeps being corrected, half of it after each round.
 Opponents run at 66 / 76 / 86 BPM (was 75 / 86 / 96).
 The last session's timing is saved in `logs/last.txt`.
+
+# Portals (second game, experiment)
+
+http://localhost:8765/space - a pixel, black-and-white flight between black holes, on the same controller.
+The ship flies up to a hole and waits. A hit on the beat shoots it through; without hits it hovers in place.
+Longer gaps in the rhythm mean longer flights with a loop or a spiral. Every 16 jumps in a row the universe
+inverts, and after 16 the metronome fades out. Better playing brings new rhythms (`RHYTHMS` in `space/voyage.mjs`).
+
+- `space/voyage.mjs` rhythm rules, `space/world.mjs` 3D world and pixel look, `space/index.html` page, side dots, sound
+- `vendor/three.module.js` three.js r160, copied from the pencil-motion project so it works offline
+
+`/space?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, pixels 210 (rows on screen; fewer = bigger pixels),
+back 10 (camera distance), spacing 36 (between holes), softness 130 ms (camera turning), flipEvery 16, quietAfter 16.

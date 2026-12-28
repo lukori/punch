@@ -42,6 +42,8 @@ function hiss(at, frequency, length, peak, type = 'bandpass') {
   s.start(at, Math.random() * 0.5, length);
 }
 
+export { tone, hiss, when };
+
 export const play = {
   b: t => { const a = when(t); tone(a, 150, 48, 0.32, 0.9); hiss(a, 300, 0.05, 0.5, 'lowpass'); },
   p: t => { const a = when(t); hiss(a, 1900, 0.18, 0.9); tone(a, 260, 170, 0.1, 0.4, 'triangle'); },

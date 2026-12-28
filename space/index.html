@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portals</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #fff; color: #000; font: 700 18px/1.5 "Courier New", monospace; }
+  canvas { position: fixed; top: 0; left: 0; image-rendering: pixelated; }
+  #panel { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; }
+  #panel[hidden] { display: none; }
+  #card { background: #fff; border: 4px solid #000; padding: 24px 30px; max-width: 25em; text-align: center; }
+  h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; }
+  p { margin: 0 0 14px; }
+  button { font: inherit; background: #000; color: #fff; border: 4px solid #000; padding: 8px 22px; min-height: 44px; cursor: pointer; }
+  button:hover, button:focus-visible { background: #fff; color: #000; outline: none; }
+  #status { margin: 14px 0 0; font-size: 15px; }
+  #debug { position: fixed; top: 10px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
+  #debug div { display: flex; align-items: center; gap: 6px; }
+  #debug span { flex: 1; min-width: 130px; }
+  #debug button { min-height: 26px; padding: 0 8px; border-width: 2px; }
+  #debug pre { margin: 0; font: inherit; }
+</style>
+<canvas id="space" role="img" aria-label="חללית טסה בין חורים שחורים"></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+<div id="panel"><div id="card">
+  <h1>Portals</h1>
+  <p>כשהטבעת נסגרת על החור, לתת מכה. כל מכה בקצב היא קפיצה.</p>
+  <button id="go">להמריא</button>
+  <p id="status" role="status"></p>
+</div></div>
+<script type="module">
+  import { Voyage, TUNING } from '/space/voyage.mjs';
+  import { World } from '/space/world.mjs';
+  import { microbit, keyboard } from '/input.mjs';
+  import { startSound, play, tone, hiss, when } from '/sound.mjs';
+
+  const $ = s => document.querySelector(s);
+  const query = new URLSearchParams(location.search);
+  const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
+  const tuning = take({ ...TUNING });
+  const look = take({ pixels: 210, back: 10, spacing: 36, softness: 130, flipEvery: 16 });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const world = new World($('#space'), look);
+  const hud = $('#hud'), g = hud.getContext('2d');
+
+  let trip = null, step = 0, connected = false, drifts = [], log = [], flash = 0, wrong = 0;
+  const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
+  const offsetOf = src => offsets[src] ?? 0;
+
+  microbit(onHit, on => {
+    connected = on;
+    $('#status').textContent = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר. אפשר לטוס עם מקש הרווח.';
+  }, query);
+  keyboard(onHit);
+
+  function onHit(h) {
+    if (!trip) return;
+    log.push(`HIT ${h.src} ${Math.round(h.t - trip.start)}`);
+    const note = trip.hit(h.t - offsetOf(h.src));
+    if (!note) return;
+    // Always early or late by the same amount is delay, not rhythm: absorb it.
+    drifts.push(note.off);
+    if (drifts.length === 4) {
+      const drift = drifts.reduce((a, b) => a + b) / 4; drifts = [];
+      offsets[h.src] = Math.round(Math.max(-250, Math.min(400, offsetOf(h.src) + drift * 0.5)));
+      localStorage.setItem('punch-offsets-2', JSON.stringify(offsets));
+    }
+  }
+
+  const SCALE = [0, 3, 5, 7, 10, 12, 15, 17];      // every jump sings the next note
+  function onEvent(e) {
+    const now = performance.now();
+    if (e.type === 'jump') {
+      const notes = trip.upcoming(), gaps = [e.beats];
+      for (let i = 0; i + 1 < notes.length; i++) gaps.push((notes[i + 1].t - notes[i].t) / trip.beat);
+      world.jump(now, e.until, gaps, !calm && e.streak % look.flipEvery === 0);
+      flash = now;
+      const f = 110 * 2 ** (SCALE[(e.streak - 1) % SCALE.length] / 12), at = when(0);
+      tone(at, f * 2, f * 2, 0.5, 0.22, 'triangle'); tone(at, f, f / 2, 0.35, 0.6);
+      hiss(at, 900, 0.3, 0.3);
+      log.push(`  jump off=${Math.round(e.off)} streak=${e.streak}`);
+    } else if (e.type === 'stray') {
+      world.stumble(); wrong = now; play.whiff(); log.push('  stray');
+    } else if (e.type === 'miss') log.push('  miss');
+    else { log.push(`LEVEL ${e.level} share=${e.share.toFixed(2)} offsets=${JSON.stringify(offsets)}`); saveLog(); }
+  }
+  // Kept by server.py in logs/last.txt, on this computer only.
+  function saveLog() { fetch('/log', { method: 'POST', body: 'SPACE\n' + log.slice(-1500).join('\n') }).catch(() => {}); }
+
+  async function launch() {
+    await startSound();
+    world.reset(); log = []; drifts = [];
+    trip = new Voyage(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
+    step = -8;
+    $('#panel').hidden = true; document.activeElement?.blur();
+  }
+  function land() { if (!trip) return; saveLog(); trip = null; $('#panel').hidden = false; $('#go').focus(); }
+  $('#go').onclick = launch;
+  addEventListener('keydown', e => { if (e.code === 'Escape') land(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) land(); });
+
+  setInterval(() => {
+    if (!trip) return;
+    for (; ; step++) {
+      const t = trip.start + step * trip.beat / 2;
+      if (t > performance.now() + 160) break;
+      if (step % 2 === 0 && trip.metronome() > 0.3) play.tick(t, step % 8 === 0);
+    }
+  }, 25);
+
+  // ---- the rhythm at the side: dots fall towards a ring, and fill it on the beat -----------
+  function hudFrame(now) {
+    const { w, h, px } = world;
+    if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
+    for (const c of [hud, $('#space')]) { c.style.width = w * px + 'px'; c.style.height = h * px + 'px'; }
+    g.clearRect(0, 0, w, h);
+    if (!trip) return;
+    const ink = world.invert ? '#fff' : '#000', paper = world.invert ? '#000' : '#fff';
+    const dot = (x, y, r, color) => {
+      g.fillStyle = color;
+      for (let dy = -r; dy <= r; dy++) { const s = Math.floor(Math.sqrt((r + 0.4) ** 2 - dy * dy)); g.fillRect(x - s, y + dy, s * 2 + 1, 1); }
+    };
+    const x = 20, y = h - 34, perBeat = (h - 60) / 4;
+    g.fillStyle = ink; g.fillRect(5, 8, 31, h - 16);
+    g.fillStyle = paper; g.fillRect(6, 9, 29, h - 18);
+    // faint marks for the plain beats, so the empty places are felt too
+    const first = Math.ceil((now - trip.start) / trip.beat);
+    g.fillStyle = ink;
+    for (let b = first; b < first + 5; b++) {
+      const yy = Math.round(y - (trip.start + b * trip.beat - now) / trip.beat * perBeat);
+      if (yy > 12) g.fillRect(x - (b % 4 === 0 ? 11 : 2), yy, b % 4 === 0 ? 23 : 5, 1);
+    }
+    for (const n of trip.upcoming()) {
+      const yy = Math.round(y - (n.t - now) / trip.beat * perBeat);
+      if (yy > 14 && yy < h - 14) { dot(x, yy, 6, paper); dot(x, yy, 5, ink); }
+    }
+    const beatAge = ((now - trip.start) / trip.beat % 1 + 1) % 1;
+    const hit = now - flash < 130, bad = now - wrong < 160;
+    const r = hit ? 11 : 8 + (beatAge < 0.16 ? 1 : 0);
+    dot(x, y, r, ink); if (!hit) dot(x, y, r - 2, paper);
+    if (bad) { g.fillStyle = ink; for (let k = -4; k <= 4; k++) { g.fillRect(x + k, y + k, 1, 1); g.fillRect(x + k, y - k, 1, 1); } }
+    if (!hit && !bad && trip.upcoming()[0]?.t - now < 60) dot(x, y, 5, ink);
+    // jumps in a row
+    const s = String(trip.streak);
+    g.fillStyle = ink;
+    [...s].forEach((d, i) => DIGIT[d].forEach((row, yy) => { for (let k = 0; k < 3; k++) if (row >> (2 - k) & 1) g.fillRect(x - s.length * 2 + 1 + i * 4 + k, h - 17 + yy, 1, 1); }));
+  }
+  const DIGIT = { 0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1],
+    5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 2, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7] };
+
+  let last = performance.now();
+  function frame() {
+    requestAnimationFrame(frame);
+    const now = performance.now(), dt = Math.min(100, now - last); last = now;
+    if (world.seen !== innerWidth + 'x' + innerHeight + look.pixels) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight + look.pixels; }
+    trip?.tick(now);
+    world.frame(now, dt, trip?.upcoming()[0]?.t ?? null, trip?.beat ?? 700, calm);
+    hudFrame(now);
+  }
+  frame();
+
+  window.space = { get trip() { return trip; }, world, log };
+  if (query.has('debug')) {
+    const box = document.createElement('details'); box.id = 'debug'; box.append(Object.assign(document.createElement('summary'), { textContent: 'debug' }));
+    const live = document.createElement('pre'); box.append(live);
+    for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200],
+      [look, 'pixels', 20, 90, 500], [look, 'back', 1, 4, 24], [look, 'spacing', 4, 16, 90], [look, 'softness', 20, 30, 400], [look, 'flipEvery', 4, 4, 200]]) {
+      const row = document.createElement('div'), label = document.createElement('span'); row.append(label);
+      const show = () => { label.textContent = `${key} ${target[key]}`; };
+      for (const d of [-1, 1]) {
+        const b = document.createElement('button'); b.textContent = d < 0 ? '−' : '+'; b.setAttribute('aria-label', `${key} ${d < 0 ? 'less' : 'more'}`);
+        b.onclick = () => {
+          target[key] = Math.min(hi, Math.max(lo, target[key] + d * by));
+          const u = new URL(location.href); u.searchParams.set(key, target[key]); history.replaceState(null, '', u); show(); b.blur();
+        };
+        row.append(b);
+      }
+      show(); box.append(row);
+    }
+    box.append('bpm / good / quietAfter: from the next flight');
+    document.body.append(box);
+    let frames = 0; const count = () => { frames++; requestAnimationFrame(count); }; count();
+    setInterval(() => { live.textContent = `fps ${frames}  streak ${trip?.streak ?? 0}  best ${trip?.best ?? 0}\nrhythm ${trip?.level ?? '-'}  micro:bit ${connected ? 'on' : 'off'} ${JSON.stringify(offsets)}`; frames = 0; }, 1000);
+  }
+</script>
+</html>
