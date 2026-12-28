@@ -4,15 +4,18 @@ A hitting game that teaches rhythm. The opponent plays a rhythm, you hit it back
 As you keep time well, helps are removed (first the notes on screen, then the metronome),
 until the rhythm is only in your head.
 
+Online, with keyboard or touch: https://lukori.github.io/punch/ (the micro:bit works only on the computer it is plugged into).
+
 Run `python3 server.py`, then open
+- http://localhost:8765 - both games
 - http://localhost:8765/fight - the 3D ink fight: the rhythm line fades away as you hold the rhythm
 - http://localhost:8765/game - the first 2D game, kept as it was (`?debug` adds live numbers, tuning buttons and a log)
-- http://localhost:8765 - hit monitor, for tuning the sensor
+- http://localhost:8765/monitor - hit monitor, for tuning the sensor
 
 ## Files
 - `microbit/main.py` - runs on the micro:bit, sends raw motion. Load it with `python3 flash.py` (stop the server first).
 - `hits.mjs` - decides what counts as a hit
-- `input.mjs` - where hits come from (micro:bit, space bar). A microphone would be added here.
+- `input.mjs` - where hits come from (micro:bit, space bar, a finger on the screen: left / right half = left / right hand). A microphone would be added here.
 - `rhythm.mjs` - opponents, patterns and all fight rules, including the numbers below
 - `fighters.mjs`, `sound.mjs`, `game.html` - drawing, sounds, screens
 - `backup/original_main.py` - the Pirate Wars program that was on this micro:bit before

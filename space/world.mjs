@@ -1,6 +1,6 @@
 // The universe: a path of black holes, planets, stars and the ship. Everything is drawn in greys,
 // then turned into pure black and white pixels at the end.
-import * as THREE from '/vendor/three.module.js';
+import * as THREE from '../vendor/three.module.js';
 THREE.ColorManagement.enabled = false;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

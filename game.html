@@ -32,10 +32,10 @@
   <p id="status" role="status"></p>
 </div>
 <script type="module">
-  import { Fight, OPPONENTS, RULES, HELP, measureOffset } from '/rhythm.mjs';
-  import { microbit, keyboard } from '/input.mjs';
-  import { startSound, play } from '/sound.mjs';
-  import { Fighter } from '/fighters.mjs';
+  import { Fight, OPPONENTS, RULES, HELP, measureOffset } from './rhythm.mjs';
+  import { microbit, keyboard } from './input.mjs';
+  import { startSound, play } from './sound.mjs';
+  import { Fighter } from './fighters.mjs';
 
   const $ = s => document.querySelector(s);
   const INK = '#1b1714', RED = '#b3261e', CREAM = '#fff6e0', GROUND = '#d99a14';
@@ -178,7 +178,7 @@
     }
   }
   // Kept by server.py in logs/last.txt, on this computer only.
-  function saveLog() { fetch('/log', { method: 'POST', body: log.slice(-1500).join('\n') }).catch(() => {}); }
+  function saveLog() { if (['localhost', '127.0.0.1'].includes(location.hostname)) fetch('/log', { method: 'POST', body: log.slice(-1500).join('\n') }).catch(() => {}); }
   function say(text, ms) {
     const now = performance.now();
     if (note && note.long && now < note.until && ms < 1000) return;

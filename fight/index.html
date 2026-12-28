@@ -5,7 +5,7 @@
 <title>Punch</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; overflow: hidden; background: #f0eee9; color: #0a0a0a; font: 700 19px/1.5 system-ui, sans-serif; }
+  body { margin: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; height: 100vh; overflow: hidden; background: #f0eee9; color: #0a0a0a; font: 700 19px/1.5 system-ui, sans-serif; }
   canvas { position: fixed; top: 0; left: 0; }
   button { font: inherit; background: #0a0a0a; color: #f0eee9; border: 4px solid #0a0a0a; border-radius: 200px 12px 180px 14px / 14px 180px 12px 200px; padding: 6px 28px; min-height: 44px; cursor: pointer; }
   button:hover, button:focus-visible { background: #db2117; border-color: #db2117; color: #fff; outline: none; }
@@ -27,13 +27,13 @@
 <button id="pause" aria-label="הפסקה" hidden></button>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
-  import { Bout, RIVALS, RULES } from '/fight/bout.mjs';
-  import { Lesson, LESSON } from '/fight/lesson.mjs';
-  import { Stage } from '/fight/stage.mjs';
-  import { HELP, measureOffset } from '/rhythm.mjs';
-  import { microbit, keyboard } from '/input.mjs';
-  import { startSound as wake, play, when, audio } from '/sound.mjs';
-  import { prepare, connect, sound } from '/fight/impact.mjs';
+  import { Bout, RIVALS, RULES } from './bout.mjs';
+  import { Lesson, LESSON } from './lesson.mjs';
+  import { Stage } from './stage.mjs';
+  import { HELP, measureOffset } from '../rhythm.mjs';
+  import { microbit, keyboard, touch } from '../input.mjs';
+  import { startSound as wake, play, when, audio } from '../sound.mjs';
+  import { prepare, connect, sound } from './impact.mjs';
 
   const $ = s => document.querySelector(s), INK = '#0a0a0a', PAPER = '#f0eee9', RED = '#db2117';
   const query = new URLSearchParams(location.search);
@@ -53,7 +53,7 @@
   const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
   const offsetOf = src => offsets[src] ?? 0;
   let lastSrc = null;
-  const calibrated = () => warmed || (lastSrc ?? (connected ? 'microbit' : 'keyboard')) in offsets;
+  const calibrated = () => warmed || (lastSrc ?? (connected ? 'microbit' : matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard')) in offsets;
   function absorb(src, amount) {
     offsets[src] = Math.round(Math.max(-250, Math.min(400, offsetOf(src) + amount)));
     localStorage.setItem('punch-offsets-2', JSON.stringify(offsets));
@@ -63,7 +63,7 @@
     connected = on;
     $('#go').title = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר, אפשר לשחק עם מקש הרווח';
   }, query);
-  keyboard(onHit);
+  keyboard(onHit); touch(onHit);
 
   function onHit(h) {
     const now = performance.now();
@@ -186,7 +186,7 @@
     }
   }
   // Kept by server.py in logs/last.txt, on this computer only.
-  function saveLog() { fetch('/log', { method: 'POST', body: 'FIGHT 3D\n' + log.slice(-1500).join('\n') }).catch(() => {}); }
+  function saveLog() { if (['localhost', '127.0.0.1'].includes(location.hostname)) fetch('/log', { method: 'POST', body: 'FIGHT 3D\n' + log.slice(-1500).join('\n') }).catch(() => {}); }
 
   // Sounds are planned a moment ahead, one eighth note at a time.
   setInterval(() => {

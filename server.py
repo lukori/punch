@@ -1,5 +1,5 @@
 """Passes the micro:bit's lines to the browser as they arrive.
-Run: python3 server.py   Game: http://localhost:8765/game   Hit monitor: http://localhost:8765"""
+Run: python3 server.py   Games: http://localhost:8765   Hit monitor: http://localhost:8765/monitor"""
 import queue
 import threading
 import time
@@ -10,13 +10,12 @@ from flash import find_port
 
 PORT = 8765
 ROOT = Path(__file__).parent
-FILES = {'/': ('index.html', 'text/html'), '/game': ('game.html', 'text/html')}
+FILES = {'/': ('index.html', 'text/html'), '/monitor': ('monitor.html', 'text/html'), '/game': ('game.html', 'text/html'),
+         '/fight/': ('fight/index.html', 'text/html'), '/space/': ('space/index.html', 'text/html'), '/space/pixel.html': ('space/pixel.html', 'text/html')}
 FILES.update({'/' + n: (n, 'text/javascript') for n in (
-    'hits.mjs', 'rhythm.mjs', 'input.mjs', 'sound.mjs', 'fighters.mjs',
-    'space/voyage.mjs', 'space/duo.mjs', 'space/world.mjs', 'space/ink.mjs', 'space/score.mjs', 'fight/impact.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'vendor/three.module.js')})
-FILES['/space'] = ('space/index.html', 'text/html')
-FILES['/fight'] = ('fight/index.html', 'text/html')
-FILES['/space-pixel'] = ('space/pixel.html', 'text/html')
+    'hits.mjs', 'rhythm.mjs', 'input.mjs', 'sound.mjs', 'fighters.mjs', 'space/voyage.mjs', 'space/duo.mjs', 'space/world.mjs', 'space/ink.mjs',
+    'space/score.mjs', 'fight/impact.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'vendor/three.module.js')})
+MOVED = {'/fight': '/fight/', '/space': '/space/', '/space-pixel': '/space/pixel.html'}
 OFF = '!off'          # sent when the micro:bit is not connected
 clients = set()
 lock = threading.Lock()
@@ -47,6 +46,11 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         if path == '/events':
             return self.events()
+        if path in MOVED:
+            self.send_response(302)
+            self.send_header('Location', MOVED[path] + self.path[len(path):])
+            self.send_header('Content-Length', '0')
+            return self.end_headers()
         if path not in FILES:
             return self.send_error(404)
         name, kind = FILES[path]
@@ -91,5 +95,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     threading.Thread(target=read_serial, daemon=True).start()
-    print('Game: http://localhost:%d/game' % PORT, flush=True)
+    print('Games: http://localhost:%d' % PORT, flush=True)
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

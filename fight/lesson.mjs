@@ -1,6 +1,6 @@
 // Training before the fight: the master plays one bar, the player gives it back.
 // The order teaches the one thing the fight needs: a steady 4 that goes on through silence.
-import { Fight } from '/rhythm.mjs';
+import { Fight } from '../rhythm.mjs';
 
 export const LESSON = [
   { pattern: 'b.b.b.b.', say: 'ארבע מכות שוות' },

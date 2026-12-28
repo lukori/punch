@@ -1,7 +1,7 @@
 // The journey for two hands. The right hand keeps the same steady 4 from start to end;
 // the left hand begins with one hit a bar and learns to speak over it.
 // Every moment that has a hit, of either hand, is one hole.
-import { Voyage } from '/space/voyage.mjs';
+import { Voyage } from './voyage.mjs';
 
 export const RIGHT = 'x.x.x.x.';
 export const LEFT = [

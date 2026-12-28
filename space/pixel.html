@@ -30,10 +30,10 @@
   <p id="status" role="status"></p>
 </div></div>
 <script type="module">
-  import { Voyage, TUNING } from '/space/voyage.mjs';
-  import { World } from '/space/world.mjs';
-  import { microbit, keyboard } from '/input.mjs';
-  import { startSound, play, tone, hiss, when } from '/sound.mjs';
+  import { Voyage, TUNING } from './voyage.mjs';
+  import { World } from './world.mjs';
+  import { microbit, keyboard } from '../input.mjs';
+  import { startSound, play, tone, hiss, when } from '../sound.mjs';
 
   const $ = s => document.querySelector(s);
   const query = new URLSearchParams(location.search);
@@ -86,7 +86,7 @@
     else { log.push(`LEVEL ${e.level} share=${e.share.toFixed(2)} offsets=${JSON.stringify(offsets)}`); saveLog(); }
   }
   // Kept by server.py in logs/last.txt, on this computer only.
-  function saveLog() { fetch('/log', { method: 'POST', body: 'SPACE\n' + log.slice(-1500).join('\n') }).catch(() => {}); }
+  function saveLog() { if (['localhost', '127.0.0.1'].includes(location.hostname)) fetch('/log', { method: 'POST', body: 'SPACE\n' + log.slice(-1500).join('\n') }).catch(() => {}); }
 
   async function launch() {
     await startSound();

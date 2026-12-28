@@ -1,7 +1,7 @@
 // The ink universe. Same interface as world.mjs (the pixel version): reset, jump, stumble, resize, frame.
 // The scene is first drawn as data (red = tone, green = which surface), then a last pass turns it into
 // brush strokes: dry-brush shading, a wobbling contour, a loose second line, and a thin red/cyan fringe.
-import * as THREE from '/vendor/three.module.js';
+import * as THREE from '../vendor/three.module.js';
 THREE.ColorManagement.enabled = false;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
