@@ -1,6 +1,7 @@
 // The arena, the camera and everything that makes a hit feel big: freeze, stretch, rays, ink drops, flash.
 import * as THREE from '../vendor/three.module.js';
-import { solid, brush, stroke, INK } from '../space/ink.mjs';
+import { brush, stroke } from '../space/ink.mjs';
+import { Painter, light, matter, line, leaf, loft, join } from './look.mjs';
 import { Figure } from './figure.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -39,47 +40,96 @@ const REEL = ['side', 'mine', 'hero', 'crane', 'his', 'close', 'low'];
 export class Stage {
   constructor(canvas, look, calm) {
     Object.assign(this, { look, calm });
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false }); this.renderer.setPixelRatio(1);
-    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(1, 0, 0);
-    this.camera = new THREE.PerspectiveCamera(36, 1, .1, 300);
-    this.target = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.ink = new THREE.ShaderMaterial({ uniforms: { map: { value: this.target.texture }, res: { value: new THREE.Vector2() }, focus: { value: new THREE.Vector2() },
-      seed: { value: 0 }, unit: { value: 1 }, invert: { value: 0 }, fringe: { value: 0 }, burst: { value: 0 } },
-      vertexShader: 'varying vec2 p; void main(){ p = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: INK, depthTest: false });
-    this.screen = new THREE.Scene(); this.screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.ink)); this.flat = new THREE.Camera();
+    this.painter = new Painter(canvas); this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(36, 1, .1, 300);
     this.arena(); this.effects(); this.reset(0);
   }
 
   arena() {
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;      // the same place every time
     const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); this.scene.add(o); return o; };
-    add(new THREE.CylinderGeometry(6.2, 6.4, .3, 56), solid(1, .12), 0, -.15, 0);
-    add(new THREE.CylinderGeometry(7.4, 7.6, .3, 56), solid(1, .2), 0, -.5, 0);
-    for (const [r, w] of [[5.6, .02], [2.9, .014]]) add(stroke(u => V(Math.cos(u * 6.283) * r, .012, Math.sin(u * 6.283) * r), u => w * (.5 + Math.abs(Math.sin(u * 7))), 120, 4), brush);
-    // The sun is only a loose brush circle, so the fighters in front of it stay clear.
-    for (let k = 0; k < 3; k++) add(stroke(u => { const a = u * 6.6 + k * 2, r = 7.2 + k * .16 + Math.sin(a * 2 + k) * .12; return V(Math.cos(a) * r, Math.sin(a) * r, 0); }, u => (k ? .03 : .2) * Math.sin(u * 3.1) + .015, 120, 4), brush, 3, 7.5, -48);
-    const rock = solid(.95, .4);
-    for (const [x, z, h, r] of [[-34, -60, 17, 15], [-17, -72, 25, 14], [30, -66, 20, 17], [47, -58, 12, 14], [10, -82, 14, 20], [-52, -52, 11, 15],
-      [66, -36, 22, 16], [82, -14, 15, 17], [74, 12, 24, 16], [-68, -30, 21, 16], [-80, -6, 16, 18], [-72, 20, 23, 16]]) {
-      const g = new THREE.ConeGeometry(r, h, 9, 6), a = g.attributes.position;
-      for (let i = 0; i < a.count; i++) { const y = a.getY(i) / h + .5; if (y < .99) { a.setX(i, a.getX(i) * (1 + Math.sin(i * 7.3) * .16)); a.setZ(i, a.getZ(i) * (1 + Math.cos(i * 5.1) * .16)); } }
-      add(g, rock, x, h / 2 - 5, z);
+    const ring = (rad, w, m, y = .006) => add(stroke(u => V(Math.cos(u * 6.283) * rad, y, Math.sin(u * 6.283) * rad), u => w * (.35 + Math.abs(Math.sin(u * 7 + rad))), 160, 4), m);
+    // The floor: a round stage of stone slabs on two steps.
+    const stone = matter({ lit: 1, dim: .13, code: .12 }), soft = line(.45), softer = line(.68);
+    add(new THREE.CylinderGeometry(6.2, 6.3, .34, 96), stone, 0, -.17, 0); add(new THREE.CylinderGeometry(7.5, 7.7, .4, 96), matter({ lit: 1, dim: .3, code: .2 }), 0, -.54, 0);
+    ring(5.75, .02, line(.15)); ring(5.55, .009, soft); ring(3.9, .008, soft); ring(2.1, .008, soft);
+    for (const [from, to, n] of [[2.1, 3.9, 12], [3.9, 5.55, 20]]) for (let i = 0; i < n; i++) {
+      const a = (i + .5 + (rnd() - .5) * .25) / n * 6.283; add(stroke(u => { const q = from + (to - from) * u; return V(Math.cos(a) * q, .005, Math.sin(a) * q); }, u => .007 * (.5 + Math.sin(u * 3.1)), 8, 4), softer);
     }
-    const bamboo = solid(.8, .7), leaf = brush;
-    const cane = (x, z, h, r) => {
-      for (let y = -.4, i = 0; y < h; i++) { const l = .7 + Math.sin(i * 3 + x) * .12; const m = add(new THREE.CylinderGeometry(r * .92, r, l * .96, 8), bamboo, x + y * .03, y + l / 2, z); m.rotation.z = -.03; y += l; }
-      for (let i = 0; i < 9; i++) { const y = h * (.45 + Math.random() * .6), s = Math.random() < .5 ? -1 : 1, d = .5 + Math.random() * .6; add(stroke(u => V(s * u * d, -u * u * d * .55, (Math.random() < 0 ? 1 : 0)), u => .045 * Math.sin(u * 2.9 + .15), 10, 4), leaf, x + y * .03, y, z); }
+    for (let i = 0; i < 9; i++) {             // cracks
+      let a = rnd() * 6.283, q = 1.2 + rnd() * 3.8; const pts = [V(Math.cos(a) * q, .006, Math.sin(a) * q)]; let way = rnd() * 6.283;
+      for (let k = 0; k < 5; k++) { way += (rnd() - .5) * 1.5; pts.push(pts.at(-1).clone().add(V(Math.cos(way) * .16, 0, Math.sin(way) * .16))); }
+      const c = new THREE.CatmullRomCurve3(pts); add(stroke(u => c.getPoint(Math.min(1, u)), u => .011 * (1 - u) + .001, 20, 4), soft);
+    }
+    for (let i = 0; i < 44; i++) { const a = i / 44 * 6.283; add(stroke(u => V(Math.cos(a) * 6.32, -.02 - u * .3, Math.sin(a) * 6.32), () => .008, 3, 4), soft); }
+    // Grass in the cracks of the edge.
+    const blades = []; const blade = loft([[0, .012, .012, .012], [.5, .009, .009, .009, .06], [1, .001, .001, .001, .2]], { sides: 5, steps: 5 });
+    for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, q = 6.1 + rnd() * .5; if (Math.sin(a) > .55) continue; for (let k = 0; k < 7; k++) blades.push([blade, { at: [Math.cos(a) * q + (rnd() - .5) * .22, q > 6.25 ? -.32 : 0, Math.sin(a) * q + (rnd() - .5) * .22], turn: [0, rnd() * 6.283, 0], size: [1.3, .16 + rnd() * .3, 1.3] }]); }
+    add(join(blades), matter({ lit: .05, dim: 0, code: .55, far: .12 }));
+
+    // The sun is only a loose brush circle, so the fighters in front of it stay clear.
+    for (let k = 0; k < 4; k++) add(stroke(u => { const a = u * 6.5 + k * 1.7, q = 7.4 + k * .17 + Math.sin(a * 2 + k) * .12; return V(Math.cos(a) * q, Math.sin(a) * q, 0); }, u => (k ? .03 : .26) * Math.sin(u * 3.1) ** .7 + .012, 150, 4), line(k ? .5 : .22), 3, 7.8, -58);
+    // Mountains: sharp ridges, paler with every range, melting into mist at the foot.
+    const mountain = (x, z, h, w, far) => {
+      const g = new THREE.CylinderGeometry(0, 1, 1, 72, 26, true), a = g.attributes.position, p1 = rnd() * 6, p2 = rnd() * 6, p3 = rnd() * 6;
+      for (let i = 0; i < a.count; i++) {
+        const y = a.getY(i) + .5, q = Math.atan2(a.getZ(i), a.getX(i)), down = 1 - y, ridge = 1 - Math.abs(Math.sin(q * 2.5 + p1 + down * .9)), fine = 1 - Math.abs(Math.sin(q * 6.5 + p2 - down * 2.4));
+        const rad = w * (Math.pow(down, 1.35) * .9 + .1 * down) * (.72 + .42 * ridge + .16 * fine + .05 * Math.sin(q * 17 + p3 + down * 9));
+        a.setXYZ(i, Math.cos(q) * rad + Math.sin(y * 5 + p1) * w * .05 * y, h * (y + .05 * Math.sin(down * 11 + q * 3 + p2) * down), Math.sin(q) * rad);
+      }
+      g.computeVertexNormals(); add(g, matter({ lit: .84, dim: .06, code: .4 + far * .12 + rnd() * .03, far, mist: h * .42 }), x, -3, z);
     };
-    for (const [x, z, h, r] of [[-5.6, -5.2, 6, .08], [-6.5, -4.4, 7, .1], [-4.7, -7, 6.5, .07], [6.2, -5.4, 7, .1], [7.2, -4.6, 6, .08], [5.2, -7.4, 7, .075], [8.3, -6, 7, .09], [-8, -6, 7, .09],
-      [8.6, -2.6, 7, .1], [9.6, -.4, 6, .08], [9.2, 2.2, 7, .09], [-8.8, -2.4, 7, .1], [-9.8, 0, 6, .08], [-9.2, 2.4, 7, .09]]) cane(x, z, h, r);
+    for (const [x, z, h, w, far] of [[-30, -58, 21, 13, .42], [-15, -76, 31, 14, .66], [27, -62, 23, 15, .46], [45, -54, 15, 13, .42], [10, -92, 22, 22, .76], [-50, -50, 15, 14, .45], [-38, -96, 38, 17, .78], [36, -98, 36, 19, .78],
+      [66, -36, 27, 16, .5], [84, -14, 19, 17, .58], [76, 12, 28, 16, .55], [-68, -30, 26, 16, .5], [-84, -6, 20, 18, .58], [-74, 20, 27, 16, .55]]) mountain(x, z, h, w, far);
+    // A pagoda far away.
+    const roof = loft([[0, 1, 1, 1], [.12, .78, .78, .78], [.4, .5, .5, .5], [1, .3, .3, .3]], { sides: 4, steps: 10 }), box = new THREE.BoxGeometry(1, 1, 1), tower = [];
+    for (let k = 0; k < 5; k++) { const s = 1 - k * .15; tower.push([box, { at: [0, k * 1.25 + .4, 0], turn: [0, .785, 0], size: [1.15 * s, .9, 1.15 * s] }], [roof, { at: [0, k * 1.25 + .8, 0], size: [1.5 * s, .5, 1.5 * s], tag: .05 }]); }
+    tower.push([new THREE.ConeGeometry(.06, 1.6, 6), { at: [0, 7, 0], tag: .05 }]);
+    const temple = add(join(tower), matter({ lit: .8, dim: .1, code: .62, far: .5 }), -12.5, .2, -38); temple.scale.setScalar(.95); temple.rotation.y = .3;
+    // Birds.
+    for (const [x, y, s] of [[-7, 13, .5], [-5.6, 13.7, .36], [-8.6, 13.9, .3], [13, 15, .4]]) add(stroke(u => V((u - .5) * 2 * s, Math.abs(Math.sin((u - .5) * 3.4)) * .42 * s, 0), u => .05 * s * Math.sin(u * 3.14) + .012, 14, 4), line(.4), x, y, -46);
+
+    // Two stone lanterns.
+    const lamp = join([[new THREE.CylinderGeometry(.3, .36, .16, 6), { at: [0, .08, 0] }], [new THREE.CylinderGeometry(.09, .12, .78, 12), { at: [0, .55, 0], tag: .04 }], [new THREE.CylinderGeometry(.27, .17, .14, 6), { at: [0, .98, 0], tag: .08 }],
+      [new THREE.CylinderGeometry(.18, .18, .28, 6), { at: [0, 1.19, 0], tag: .12 }], ...[0, 1, 2].map(k => [box, { at: [Math.cos(k * 2.094 + .52) * .15, 1.19, Math.sin(k * 2.094 + .52) * .15], turn: [0, -(k * 2.094 + .52), 0], size: [.03, .17, .11], tag: .2 }]),
+      [loft([[0, .42, .42, .42], [.3, .28, .28, .28], [1, .05, .05, .05]], { sides: 6, steps: 8 }), { at: [0, 1.32, 0], size: [1, .26, 1], tag: .04 }], [new THREE.SphereGeometry(.065, 14, 10), { at: [0, 1.65, 0], tag: .1 }]]);
+    for (const [x, z] of [[-3.7, -4.5], [4.1, -4.2]]) { const o = add(lamp, matter({ lit: 1, dim: .16, code: .66, far: .2 }), x, 0, z); o.rotation.y = x; o.scale.setScalar(1.12); }
+
+    // Bamboo, with leaves that move.
+    const cane = [], leaves = [[], []], shape = new THREE.BufferGeometry(), px = [], ix = [];
+    for (let i = 0; i <= 6; i++) { const u = i / 6, w = .075 * Math.sin(Math.min(1, u * 1.25 + .08) * 2.6) * (1 - u * u * .6); px.push(u, -u * u * .3, w * 1.3, u, -u * u * .3, -w * 1.3); if (i < 6) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); }
+    shape.setAttribute('position', new THREE.Float32BufferAttribute(px, 3)); shape.setIndex(ix);
+    const canes = [[-5.6, -5.2, 6, .08], [-6.5, -4.4, 7, .1], [-4.7, -7, 6.5, .07], [6.2, -5.4, 7, .1], [7.2, -4.6, 6, .08], [5.2, -7.4, 7, .075], [8.3, -6, 7, .09], [-8, -6, 7, .09], [-7.2, -7.8, 8, .085], [6.9, -8.4, 8, .085],
+      [8.6, -2.6, 7, .1], [9.6, -.4, 6, .08], [9.2, 2.2, 7, .09], [-8.8, -2.4, 7, .1], [-9.8, 0, 6, .08], [-9.2, 2.4, 7, .09]];
+    const nodes = (l, q) => loft([[0, q * 1.12, q * 1.12, q * 1.12], [.05, q * .94, q * .94, q * .94], [.5, q * .9, q * .9, q * .9], [.95, q * .94, q * .94, q * .94], [1, q * 1.14, q * 1.14, q * 1.14]], { sides: 12, steps: 14, open: true });
+    canes.forEach(([x, z, h, q], n) => {
+      const sway = (n % 2 ? 1 : -1) * .012, bend = y => sway * y * y, part = nodes(1, q);
+      for (let y = -.6, i = 0; y < h; i++) { const l = .62 + Math.sin(i * 3 + x) * .1; cane.push([part, { at: [x + bend(y), y, z], turn: [0, 0, -sway * 2 * y], size: [1 - y * .05, l * .985, 1 - y * .05], tag: (i % 2) * .05 }]); y += l; }
+      for (let i = 0; i < 15; i++) {
+        const y = h * (.42 + rnd() * .62), way = rnd() * 6.283, out = .15 + rnd() * .75, at = V(x + bend(y) + Math.cos(way) * out, y - out * .1, z + Math.sin(way) * out);
+        cane.push([new THREE.CylinderGeometry(.006, .012, 1, 5).translate(0, .5, 0), { at: [x + bend(y), y - .12, z], turn: [Math.sin(way) * 1.3, 0, -Math.cos(way) * 1.3], size: [1, out, 1], tag: .1 }]);
+        for (let k = 0; k < 4; k++) leaves[z < -5.5 ? 1 : 0].push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - .5) * 1.4, -way + (k - 1.5) * .55, -.25 - rnd() * .5, 'YZX')), V(.38 + rnd() * .42, .9, .8)));
+      }
+    });
+    add(join(cane), matter({ lit: .95, dim: .1, code: .72, far: .3 }));
+    leaves.forEach((list, k) => { const m = new THREE.InstancedMesh(shape, leaf(k ? .66 : .42), list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.frustumCulled = false; this.scene.add(m); });
+    // Leaves that fall across the stage, some of them close to the eye.
+    this.falling = new THREE.InstancedMesh(shape, leaf(.05), 20); this.falling.frustumCulled = false; this.scene.add(this.falling);
+    this.fall = Array.from({ length: 20 }, (_, i) => ({ x: rnd() * 14 - 7, y: rnd() * 5, z: i < 2 ? 1 + rnd() * .8 : -1 - rnd() * 5, v: .22 + rnd() * .3, a: rnd() * 6, s: .1 + rnd() * .09 }));
   }
 
   effects() {
     // Star of the impact.
     const points = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = i % 2 ? .36 : .72 + .5 * Math.abs(Math.sin(i * 2.7)); points.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
-    this.star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)), solid(1, .85, 0, 1)); this.star.visible = false; this.scene.add(this.star);
-    this.starCore = new THREE.Mesh(this.star.geometry, solid(1, .35, 0, 1, 1)); this.starCore.scale.setScalar(.5); this.starCore.position.z = .02; this.star.add(this.starCore);
-    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), solid(0, .5), 90); this.drops.frustumCulled = false; this.scene.add(this.drops);
+    this.star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)), matter({ lit: 1, dim: 1, code: .85, hero: 1 })); this.star.visible = false; this.scene.add(this.star);
+    this.starCore = new THREE.Mesh(this.star.geometry, matter({ lit: 1, dim: 1, code: .35, hero: 1, red: 1 })); this.starCore.scale.setScalar(.5); this.starCore.position.z = .02; this.star.add(this.starCore);
+    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), matter({ lit: 0, dim: 0, code: .5 }), 90); this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.dropAt = Array.from({ length: 90 }, () => ({ at: V(0, -9, 0), v: V(), size: 0 })); this.nextDrop = 0;
+    // Ink that fell stays on the floor for the whole fight.
+    const blot = [], bi = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = 1 + .22 * Math.sin(a * 3 + 1) + .3 * Math.max(0, Math.sin(a * 7)) ** 6 + .1 * Math.sin(a * 11); blot.push(Math.cos(a) * q, 0, Math.sin(a) * q); if (i) bi.push(0, i, (i + 1) % 26); }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(blot, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(blot.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); bg.setIndex(bi);
+    this.blots = new THREE.InstancedMesh(bg, matter({ lit: 0, dim: 0, code: .12 }), 70); this.blots.frustumCulled = false; this.scene.add(this.blots); this.nextBlot = 0;
+    // A ring that opens from a strong hit.
+    this.wave = new THREE.Mesh(stroke(u => V(Math.cos(u * 6.283), Math.sin(u * 6.283), 0), u => .012 + .03 * Math.abs(Math.sin(u * 9.4 + 1)), 90, 4), brush); this.wave.visible = false; this.wave.frustumCulled = false; this.scene.add(this.wave);
     // The brush mark left by a fast fist or foot.
     this.trailMax = 14; this.trailPos = new Float32Array(this.trailMax * 6); const uv = [], index = [];
     for (let i = 0; i < this.trailMax; i++) { uv.push(i / this.trailMax, 0, i / this.trailMax, 1); if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1); }
@@ -88,7 +138,7 @@ export class Stage {
   }
 
   reset(rival) {
-    this.me?.dispose(); this.foe?.dispose();
+    this.me?.dispose(); this.foe?.dispose(); this.blots.count = this.nextBlot = 0; this.waveAge = 1;
     this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1);
     this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = this.clashes = 0; this.tension = this.lean = this.back = 0; this.ending = null;
     this.shot = 'side'; this.shotTime = 0; this.eye = { ...SHOTS.side };
@@ -112,7 +162,7 @@ export class Stage {
   }
   land({ p, limb, from, dir }) {
     const at = from.point(limb); at.x += dir * .08; at.z += .25;
-    this.star.position.copy(at); this.starSize = p.star; this.starAge = 0; this.star.rotation.z = Math.random() * 6;
+    this.star.position.copy(at); this.starSize = p.star; this.starAge = 0; if (p.freeze > 60 && !this.calm) { this.waveAge = 0; this.wave.position.copy(at); } this.star.rotation.z = Math.random() * 6;
     this.freeze = this.calm ? 0 : p.freeze; this.shake = this.calm ? 0 : p.shake; this.burst = this.calm ? 0 : p.burst; this.focus = at;
     if (!this.calm) { this.zoom = Math.max(this.zoom, p.zoom); if (p.turn) { this.turn = 1; this.flash = 70; } }
     this.drift += dir * p.push;
@@ -128,22 +178,20 @@ export class Stage {
   finish(winner) { this[winner].stance = 'win'; const lost = this[winner === 'me' ? 'foe' : 'me']; lost.act('down'); this.turn = this.calm ? 0 : 1; this.ending = winner; }
 
   resize(w, h) {
-    const k = Math.min(devicePixelRatio, 1100 / h); this.w = Math.round(w * k); this.h = Math.round(h * k);
-    this.renderer.setSize(this.w, this.h, false); this.target.setSize(this.w, this.h);
-    this.unit = this.h / 760; this.ink.uniforms.res.value.set(this.w, this.h); this.ink.uniforms.unit.value = this.unit;
+    this.painter.resize(w, h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
   // breath: 0..1, highest exactly on the beat. tension: 0..1, how close the rival is to striking.
   frame(now, dt, breath, tension = 0) {
-    let slow = dt;
+    let slow = dt; this.painter.watch(dt);
     if (this.pending) { this.pending.in -= dt; if (this.pending.in <= 0) { const p = this.pending; this.pending = null; this.me.update(this.t, 20, 0); this.foe.update(this.t, 20, 0); this.land(p); } }
     if (this.freeze > 0) { this.freeze -= dt; slow = dt * .04; }
     this.t += slow; const fade = ms => Math.exp(-dt / ms), hold = this.freeze > 0;
     this.me.update(this.t, slow, breath); this.foe.update(this.t, slow, breath);
 
     const drawing = Math.floor(now / 1000 * this.look.boil);
-    if (drawing !== this.drawing) { this.drawing = drawing; this.ink.uniforms.seed.value = drawing * .618 % 7; brush.uniforms.seed.value = drawing * .37 % 5; }
+    if (drawing !== this.drawing) { this.drawing = drawing; this.painter.uniforms.seed.value = drawing * .618 % 7; brush.uniforms.seed.value = drawing * .37 % 5; }
 
     // The brush mark behind the fist.
     const sw = this.swing;
@@ -163,12 +211,25 @@ export class Stage {
     this.starAge += slow / 130; this.star.visible = this.starAge < 1;
     this.star.quaternion.copy(this.camera.quaternion); this.star.rotateZ(this.starSize * 9); this.star.scale.setScalar((this.starSize ?? 1) * (.75 + .5 * this.starAge) * (1 - this.starAge * .6));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), k = slow / 1000;
+    this.waveAge += slow / 240; this.wave.visible = this.waveAge < 1; this.wave.quaternion.copy(this.camera.quaternion);
+    this.wave.scale.setScalar(.3 + 1.7 * (1 - (1 - Math.min(1, this.waveAge)) ** 3));
     this.dropAt.forEach((d, i) => {
-      if (d.at.y > -1) { d.v.y -= 11 * k; d.at.addScaledVector(d.v, k); }
+      if (d.at.y > -1) {
+        const above = d.at.y > .01; d.v.y -= 11 * k; d.at.addScaledVector(d.v, k);
+        if (above && d.at.y <= .01 && Math.hypot(d.at.x, d.at.z) < 5.9) {
+          const n = this.nextBlot++ % 70, s = d.size * (1.3 + Math.random()); this.blots.count = Math.min(70, this.nextBlot);
+          this.blots.setMatrixAt(n, m.compose(V(d.at.x, .009, d.at.z), q.setFromAxisAngle(V(0, 1, 0), Math.atan2(-d.v.z, d.v.x)), V(s * 1.7, 1, s))); this.blots.instanceMatrix.needsUpdate = true; d.at.y = -2;
+        }
+      }
       q.setFromUnitVectors(V(1, 0, 0), d.v.clone().normalize().lengthSq() ? d.v.clone().normalize() : V(1, 0, 0));
       this.drops.setMatrixAt(i, m.compose(d.at, q, V(d.size * (1 + d.v.length() * .22), d.size, d.size)));
     });
-    this.drops.instanceMatrix.needsUpdate = true;
+    this.drops.instanceMatrix.needsUpdate = true; light.time.value = now / 1000;
+    if (!this.calm) this.fall.forEach((f, i) => {
+      f.y -= f.v * k; f.x += (.35 + Math.sin(now / 900 + f.a) * .4) * k; if (f.y < .02) { f.y = 4.5 + Math.random(); f.x = Math.random() * 14 - 8; }
+      this.falling.setMatrixAt(i, m.compose(V(f.x, f.y, f.z), q.setFromEuler(new THREE.Euler(Math.sin(now / 700 + f.a), now / 1300 + f.a, Math.cos(now / 800 + f.a))), V(f.s * 1.5, f.s, f.s * 2)));
+    });
+    this.falling.instanceMatrix.needsUpdate = true;
 
     // Camera: a side view that never quite stands still, and lunges into the big hits.
     if (!hold) { this.zoom *= fade(260); this.turn *= fade(this.ending ? 1400 : 300); }
@@ -189,10 +250,9 @@ export class Stage {
     this.camera.position.x += Math.sin(now * .09) * this.shake; this.camera.position.y = Math.max(.25, this.camera.position.y + Math.cos(now * .071) * this.shake);
     this.camera.lookAt(middle); this.camera.rotateZ(e.roll + this.zoom * .18 * (this.tilt ?? 1)); this.camera.updateMatrixWorld();
 
-    const U = this.ink.uniforms;
-    if (this.focus) { const f = this.focus.clone().project(this.camera); U.focus.value.set((f.x * .5 + .5) * this.w, (f.y * .5 + .5) * this.h); }
+    const U = this.painter.uniforms;
+    if (this.focus) { const f = this.focus.clone().project(this.camera); U.focus.value.set((f.x * .5 + .5) * this.painter.w, (f.y * .5 + .5) * this.painter.h); }
     U.burst.value = this.burst; U.invert.value = this.flash > 0 ? 1 : 0; U.fringe.value = this.look.fringe * (1 + this.burst * 5);
-    this.renderer.setRenderTarget(this.target); this.renderer.render(this.scene, this.camera);
-    this.renderer.setRenderTarget(null); this.renderer.render(this.screen, this.flat);
+    this.painter.paint(this.scene, this.camera, V((this.me.group.position.x + this.foe.group.position.x) / 2, .9, 0));
   }
 }

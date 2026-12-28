@@ -58,7 +58,10 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
-- The ink shader is shared with Portals (`space/ink.mjs`)
+- The look is in `fight/look.mjs`, apart from Portals (only the brush strokes are shared, `space/ink.mjs`): one light with real shadows,
+  red in two tones, ink diluted with distance (`far`), mist at the foot of the mountains, soft edges, and a hit's rays behind the fighters.
+  Ink drops stay on the floor for the whole fight (up to 70). A device slower than about 40 fps gets a smaller picture by itself.
+  The look before this: tag `checkpoint-line-and-hollow-drops`
 
 `/punch?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
 finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.

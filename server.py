@@ -14,7 +14,7 @@ FILES = {'/': ('index.html', 'text/html'), '/monitor': ('monitor.html', 'text/ht
          '/portal/': ('portal/index.html', 'text/html'), '/space/pixel.html': ('space/pixel.html', 'text/html')}
 FILES.update({'/' + n: (n, 'text/javascript') for n in (
     'hits.mjs', 'rhythm.mjs', 'input.mjs', 'sound.mjs', 'fighters.mjs', 'space/voyage.mjs', 'space/duo.mjs', 'space/world.mjs', 'space/ink.mjs',
-    'space/score.mjs', 'fight/impact.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'vendor/three.module.js')})
+    'space/score.mjs', 'fight/impact.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'fight/look.mjs', 'vendor/three.module.js')})
 MOVED = {'/punch': '/', '/punch/': '/', '/fight': '/', '/fight/': '/', '/portal': '/portal/', '/space': '/portal/', '/space/': '/portal/', '/space-pixel': '/space/pixel.html'}
 OFF = '!off'          # sent when the micro:bit is not connected
 clients = set()
