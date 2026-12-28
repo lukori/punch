@@ -4,13 +4,12 @@ A hitting game that teaches rhythm. The opponent plays a rhythm, you hit it back
 As you keep time well, helps are removed (first the notes on screen, then the metronome),
 until the rhythm is only in your head.
 
-Online, with keyboard or touch: https://lukori.github.io/punch/ In Chrome or Edge on a computer a button connects a micro:bit
+Online, with keyboard or touch: https://lukori.github.io/punch/ (Punch) and https://lukori.github.io/punch/portal/ (Portals). In Chrome or Edge on a computer a button connects a micro:bit
 by USB (Web Serial, `cable` in `input.mjs`). It must already run `microbit/main.py`, and `server.py` must be stopped: only one program
 can hold the cable.
 
 Run `python3 server.py`, then open
-- http://localhost:8765 - both games
-- http://localhost:8765/fight - the 3D ink fight: the rhythm line fades away as you hold the rhythm
+- http://localhost:8765/punch - the 3D ink fight: the rhythm line fades away as you hold the rhythm
 - http://localhost:8765/game - the first 2D game, kept as it was (`?debug` adds live numbers, tuning buttons and a log)
 - http://localhost:8765/monitor - hit monitor, for tuning the sensor
 
@@ -37,7 +36,7 @@ During a fight a constant delay keeps being corrected, half of it after each rou
 Opponents run at 66 / 76 / 86 BPM (was 75 / 86 / 96).
 The last session's timing is saved in `logs/last.txt`.
 
-# The 3D fight (`/fight`)
+# The 3D fight (`/punch`)
 
 Everything is counted in bars. A rhythm starts with the whole line on screen for `learn` 8 clean bars, fades out over `fade` 4,
 and stays away for `alone` 4. Then the rival shows a new rhythm for one bar (red drops, his blows) and the line is back.
@@ -47,11 +46,11 @@ Every fight opens with a steady 4; three rhythms per rival (`RIVALS` in `fight/b
 The last hit of a clean bar is heavy, of every second clean bar in a row a finisher. Hits count 1.5 times while the line fades
 and double when it is gone. One missed hit: the rival strikes and you block. From the second miss in a row his blows land.
 No words are shown, only a small play button. After a pause the interrupted bar is played again from its first beat.
-The old call-and-answer training is at `/fight?lesson`. (Before: a hit on every beat, sound and dots dropping out every second
+The old call-and-answer training is at `/punch?lesson`. (Before: a hit on every beat, sound and dots dropping out every second
 bar after 16 in a row; tag `checkpoint-both-games-good`.)
 
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
-- `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page
+- `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `index.html` page
 - Moves follow the count: `COMBO` in `fight/stage.mjs`, two phrases of 8 with punches and kicks, heavy on 4, finisher on 8
 - Camera angles: `SHOTS` in `fight/stage.mjs`. A new angle every `shotBeats` 8, over `swing` 190 ms, right after a heavy hit.
   A missed beat switches to a low angle on the rival. In training the camera faces whoever is hitting. `angle` 1 scales all
@@ -61,7 +60,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
 - The ink shader is shared with Portals (`space/ink.mjs`)
 
-`/fight?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
+`/punch?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
 finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.
 
 Sound: `fight/impact.mjs` builds every blow from layers (crack, slap, body, sub, old-arcade grit, tail), three takes of each,
@@ -69,15 +68,15 @@ computed once while the menu shows. Nothing is a recording. `volume` 0.9. The ol
 
 # Portals (second game, experiment)
 
-http://localhost:8765/space - a black-and-white flight between black holes, on the same controller.
+http://localhost:8765/portal - a black-and-white flight between black holes, on the same controller.
 The ship flies up to a hole and waits. A hit on the beat shoots it through; without hits it hovers in place.
 Longer gaps in the rhythm mean longer flights with a loop or a spiral. Every 16 jumps in a row the universe
 inverts, and after 16 the metronome fades out. Better playing brings new rhythms (`RHYTHMS` in `space/voyage.mjs`).
 
-- `space/voyage.mjs` rhythm rules, `space/world.mjs` 3D world and pixel look, `space/index.html` page, side dots, sound
+- `space/voyage.mjs` rhythm rules, `space/world.mjs` 3D world and pixel look, `portal/index.html` page, side dots, sound
 - `vendor/three.module.js` three.js r160, copied from the pencil-motion project so it works offline
 
-Two looks: `/space` is the ink version (`space/ink.mjs`): brush strokes redrawn 9 times a second, holes that are
+Two looks: `/portal` is the ink version (`space/ink.mjs`): brush strokes redrawn 9 times a second, holes that are
 real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that swings around between dives.
 `/space-pixel` is the first pixel version (`space/world.mjs`, `space/pixel.html`), kept as it was.
 
@@ -90,6 +89,6 @@ Music: `space/score.mjs`, an original piece in A minor played live on the game's
 rhythm to hit), drums, arpeggio, strings, melody. A new one joins every `channelEvery` 20 s of play (pauses do not count), at the
 start of a bar. A hit plays a bell in the harmony of that bar. The ticking stops once the drums play. `volume` 0.9.
 
-`/space?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, back 13 / far 40 (camera distance behind / from the side),
+`/portal?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, back 13 / far 40 (camera distance behind / from the side),
 swing 95 (degrees around the ship), diveEvery 6 (holes between flying straight through one), spacing 56, softness 130 ms,
 boil 9 (redraws per second), fringe 0.7 (red/cyan edge), flipEvery 16, quietAfter 16.

@@ -1,5 +1,5 @@
 """Passes the micro:bit's lines to the browser as they arrive.
-Run: python3 server.py   Games: http://localhost:8765   Hit monitor: http://localhost:8765/monitor"""
+Run: python3 server.py   Punch: http://localhost:8765/punch   Portals: http://localhost:8765/portal   Hit monitor: http://localhost:8765/monitor"""
 import queue
 import threading
 import time
@@ -11,11 +11,11 @@ from flash import find_port
 PORT = 8765
 ROOT = Path(__file__).parent
 FILES = {'/': ('index.html', 'text/html'), '/monitor': ('monitor.html', 'text/html'), '/game': ('game.html', 'text/html'),
-         '/fight/': ('fight/index.html', 'text/html'), '/space/': ('space/index.html', 'text/html'), '/space/pixel.html': ('space/pixel.html', 'text/html')}
+         '/portal/': ('portal/index.html', 'text/html'), '/space/pixel.html': ('space/pixel.html', 'text/html')}
 FILES.update({'/' + n: (n, 'text/javascript') for n in (
     'hits.mjs', 'rhythm.mjs', 'input.mjs', 'sound.mjs', 'fighters.mjs', 'space/voyage.mjs', 'space/duo.mjs', 'space/world.mjs', 'space/ink.mjs',
     'space/score.mjs', 'fight/impact.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'vendor/three.module.js')})
-MOVED = {'/fight': '/fight/', '/space': '/space/', '/space-pixel': '/space/pixel.html'}
+MOVED = {'/punch': '/', '/punch/': '/', '/fight': '/', '/fight/': '/', '/portal': '/portal/', '/space': '/portal/', '/space/': '/portal/', '/space-pixel': '/space/pixel.html'}
 OFF = '!off'          # sent when the micro:bit is not connected
 clients = set()
 lock = threading.Lock()
@@ -95,5 +95,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     threading.Thread(target=read_serial, daemon=True).start()
-    print('Games: http://localhost:%d' % PORT, flush=True)
+    print('Punch: http://localhost:%d/punch' % PORT, flush=True)
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
