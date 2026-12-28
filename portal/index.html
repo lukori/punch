@@ -17,8 +17,9 @@
   #panel[hidden] { display: none; }
   #go { width: 76px; height: 72px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 6px 4px 6px 5px; }
   #go::before { content: ''; display: block; width: 24px; height: 28px; margin: auto; translate: 3px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-  #hands { position: fixed; top: 16px; left: 16px; font-size: 17px; padding: 4px 20px; background: #f0eee9; color: #0a0a0a; }
-  #hands:hover, #hands:focus-visible { background: #0a0a0a; color: #f0eee9; }
+  #hands, #way { position: fixed; top: 16px; left: 16px; font-size: 17px; padding: 4px 20px; background: #f0eee9; color: #0a0a0a; }
+  #way { left: auto; right: 16px; }
+  #hands:hover, #hands:focus-visible, #way:hover, #way:focus-visible { background: #0a0a0a; color: #f0eee9; }
   #cable { position: fixed; bottom: env(safe-area-inset-bottom, 0); left: 50%; translate: -50% 0; padding: 14px 8px 8px; min-height: 44px; line-height: 0; background: none; border: 0; color: #0a0a0a; }
   #cable svg { display: block; width: 38px; height: 22px; overflow: visible; }      /* half the width of the play button */
   #cable rect { fill: #f0eee9; stroke: currentColor; stroke-width: 9; }
@@ -32,7 +33,7 @@
   #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
   #pause[hidden] { display: none; }
   #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }
-  #debug { position: fixed; top: 10px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
+  #debug { position: fixed; top: 66px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
   #debug div { display: flex; align-items: center; gap: 6px; }
   #debug span { flex: 1; min-width: 130px; }
   #debug button { min-height: 26px; padding: 0 8px; border-width: 2px; }
@@ -42,6 +43,7 @@
 <canvas id="hud" aria-hidden="true"></canvas>
 <button id="pause" aria-label="הפסקה" hidden></button>
 <button id="hands">שתי ידיים</button>
+<button id="way"></button>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
   import { Voyage, TUNING } from '../space/voyage.mjs';
@@ -55,7 +57,8 @@
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
   const tuning = take({ ...TUNING, duoBars: 8 });
-  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16, flow: 14, drop: 1, line: 0, apart: 78, minor: .6 });
+  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16, flow: 18, drop: 1.2, line: 0, apart: 78, minor: .6 });
+  if (!query.has('line')) look.line = localStorage.getItem('portals-line') === '1' ? 1 : 0;     // 1 = the line down the middle, 0 = drops on the veins
   const music = take({ channelEvery: 20, volume: .9 });     // seconds of play before each new channel
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = new World($('#space'), look);
@@ -87,6 +90,20 @@
     }
   }
 
+  // Hits less than a beat apart, up to three, are one group: with drops they share one hole and the last of them jumps.
+  // Returns every moment of the journey: { t, group, last }.
+  function moments() {
+    const all = []; let size = 0, group = -1;
+    for (const n of trip.notes) {
+      const before = all.at(-1);
+      if (before && n.t - before.t < 5) continue;
+      if (!before || size === 3 || n.t - before.t > trip.beat * .75) { group++; size = 0; if (before) before.last = true; }
+      size++; all.push({ t: n.t, group, last: false });
+    }
+    return all;
+  }
+  let flipDue = false;
+
   function onEvent(e) {
     const now = performance.now(), hands = e.hands ?? ['left'];
     if (e.type === 'jump' || e.type === 'join') {
@@ -94,10 +111,18 @@
       if (hands.includes('right')) score.pulse(when(0));
       if (hands.includes('left')) score.hit(when(0), Math.floor((now - trip.start) / trip.beat / 4 + 0.05), Math.max(1, e.streak));
     }
-    if (e.type === 'jump') {
+    if (e.type === 'jump' && e.streak % look.flipEvery === 0) flipDue = !calm;
+    if (e.type === 'jump' && !look.line) {
+      const all = moments(), at = all.findIndex(m => m.t > e.until - 5) - 1, ends = all.slice(at + 1).filter(m => m.last);
+      log.push(`  ${all[at].last ? 'jump' : 'swallow'} ${hands} off=${Math.round(e.off)} streak=${e.streak}`);
+      if (!all[at].last) world.swallow();
+      else {
+        world.jump(now - away, ends[0].t - away, ends.map((m, i) => (m.t - (i ? ends[i - 1].t : all[at].t)) / trip.beat), flipDue); flipDue = false;
+      }
+    } else if (e.type === 'jump') {
       const notes = trip.upcoming().filter((n, i, a) => n.t > e.until - 5 && (!i || n.t > a[i - 1].t + 5)), gaps = [e.beats];
       for (let i = 0; i + 1 < notes.length; i++) gaps.push((notes[i + 1].t - notes[i].t) / trip.beat);
-      world.jump(now - away, e.until - away, gaps, !calm && e.streak % look.flipEvery === 0);
+      world.jump(now - away, e.until - away, gaps, flipDue); flipDue = false;
       log.push(`  jump ${hands} off=${Math.round(e.off)} streak=${e.streak}`);
     } else if (e.type === 'join') log.push(`  join ${hands} off=${Math.round(e.off)}`);
     else if (e.type === 'stray') {
@@ -136,6 +161,10 @@
   }
   $('#go').onclick = () => pausedAt === null ? launch() : resume();
   $('#pause').onclick = pause;
+  // The two ways to see the rhythm. Can be changed in the middle of a flight.
+  const way = () => { $('#way').textContent = look.line ? 'טיפות' : 'קו'; };
+  $('#way').onclick = () => { look.line = look.line ? 0 : 1; localStorage.setItem('portals-line', look.line); way(); $('#way').blur(); };
+  way();
   // Changing the number of hands always starts a new journey: at once if one is on.
   $('#hands').onclick = () => {
     two = !two; $('#hands').textContent = two ? 'יד אחת' : 'שתי ידיים'; $('#hands').blur();
@@ -201,7 +230,7 @@
       g.globalAlpha = 1;
     };
     const x = w / 2, two = trip instanceof Duo;
-    if (look.line) {              // the old line down the middle, only with ?line=1
+    if (look.line) {              // the old line down the middle, when that is the chosen way
     const apart = Math.min(look.apart, w * .16);
     if (two) { line(x + apart, all.filter(n => n.hand === 'right'), .68, flash.right, wrong.right); line(x - apart, all.filter(n => n.hand === 'left'), 1, flash.left, wrong.left); }
     else line(x, all, 1, flash.left, wrong.left);
@@ -219,7 +248,8 @@
     if (world.seen !== innerWidth + 'x' + innerHeight) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight; }
     if (!still) trip?.tick(now);
     const coming = trip?.upcoming().filter(n => !trip.notes.some(o => o.grade === 'hit' && Math.abs(o.t - n.t) < 5)) ?? [], next = coming[0]?.t;     // a hole opened by one hand is not waiting any more
-    world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm, coming.map(n => ({ t: n.t - away, vein: n.hand === 'right' ? 1 : 0 })));
+    const groups = new Map(trip && !look.line ? moments().map(m => [Math.round(m.t), m.group]) : []), groupOf = t => groups.get(Math.round(t)) ?? groups.get(Math.round(t) - 1) ?? groups.get(Math.round(t) + 1);
+    world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm, coming.map(n => ({ t: n.t - away, vein: n.hand === 'right' ? 1 : 0, group: groupOf(n.t) })));
     hudFrame(now);
   }
   frame();

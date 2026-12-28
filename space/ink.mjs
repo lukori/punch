@@ -226,7 +226,7 @@ export class World {
   reset() {
     for (const h of this.holes ?? []) if (!h.gone) this.drop(h);
     this.holes = []; this.heading = { yaw: 0, pitch: 0 };
-    this.progress = 0.4; this.leg = this.flow = null; this.invert = 0; this.flip = false;
+    this.progress = 0.4; this.leg = null; this.gulp = 0; this.invert = 0; this.flip = false;
     this.bump = this.speed = this.burst = this.idle = this.idleTurn = 0;
     this.lookAt = null; this.shown = V(); this.view = null; this.pace = 0.4;
     this.dives = [0, 1]; this.arcs = [this.newArc()];
@@ -287,24 +287,23 @@ export class World {
     }
     return h.rims[k];
   }
-  // The rhythm: every coming hit is a drop of ink running along a vein, swallowed by the next hole exactly on its moment.
-  // notes: [{ t, vein }], vein 0 = the thick one, 1 = the thin one.
+  // The hole that the next jump goes through.
+  get goal() { return this.leg ? Math.floor(this.leg.to) + 1 : Math.floor(this.progress) + 1; }
+  // The rhythm: every coming hit is a drop of ink running along a vein, swallowed by a hole exactly on its moment.
+  // notes: [{ t, vein, group }], vein 0 = the thick one, 1 = the thin one. A group is hits that follow each other fast: they
+  // all run into the same hole, and only the last one opens it. The next group already waits on the next vein.
   flowDrops(now, beat, notes) {
-    const f = this.flow, w = f ? 1 - Math.pow(1 - clamp((now - f.t0) / f.length), 3) : 1;
-    // After a hit the drops that are still on their way rush through the hole together with the ship.
-    const n0 = f ? f.to : Math.floor(this.progress) + 1, mouth = k => { const end = this.holes[n0].sum - this.rim(k, n0);
-      return w < 1 && f.from > 0 ? end + (this.holes[f.from].sum - this.rim(k, f.from) - end) * (1 - w) : end; };
-    const mouths = [mouth(0), mouth(1)];
+    const groups = [...new Set(notes.map(n => n.group))];
     this.drops.forEach((d, n) => {
-      const note = notes[n], wait = note ? (note.t - now) / beat : 99, at = note ? mouths[note.vein] - wait * this.look.flow : 0;
-      d.visible = wait < 4 && wait > -0.3 && at > 0;
-      if (!d.visible) return;
-      let i = Math.min(this.holes.length - 2, Math.floor(this.progress) + 2);
-      while (i > 0 && this.holes[i].sum > at) i--;
-      const u = (at - this.holes[i].sum) / this.holes[i + 1].length;
-      d.position.copy(this.vein(note.vein, i, u)); d.lookAt(this.vein(note.vein, i, u + 0.02));
-      const size = (note.vein ? 0.62 : 1) * this.look.drop * step(4, 3.4, wait);
-      d.scale.set(size, size, size);
+      const note = this.look.line ? null : notes[n], hole = note ? this.goal + groups.indexOf(note.group) : 0;
+      d.visible = false;
+      if (!note || hole >= this.holes.length) return;
+      const wait = (note.t - now) / beat, long = this.holes[hole].length, way = long - this.rim(note.vein, hole) - wait * this.look.flow;
+      if (wait < -0.3 || way < HOLE) return;
+      d.visible = true;
+      const u = way / long;
+      d.position.copy(this.vein(note.vein, hole - 1, u)); d.lookAt(this.vein(note.vein, hole - 1, u + 0.02));
+      d.scale.setScalar((note.vein ? 0.62 : 1) * this.look.drop * step(HOLE, HOLE * 2, way));
     });
   }
   // Ink veins from hole to hole: thick where they leave the ball, a hair in the middle.
@@ -354,6 +353,8 @@ export class World {
     while (this.dives.at(-1) <= p) { this.dives.push(this.dives.at(-1) + this.look.diveEvery); this.arcs.push(this.newArc()); }
     const k = this.dives.findLastIndex(d => d <= p), from = this.dives[k], to = this.dives[k + 1], n = p - from, left = to - p;
     const w = to - from < 2 ? 0 : step(0.4, 1.9, n) * step(0.3, 1.8, left);
+    // With drops the flight always goes the same way across the picture, seen from the side and a little above.
+    if (!this.look.line) { const a = this.arcs[k]; return { w: to - from < 2 ? 0 : step(0.2, 1, n) * step(0.1, 0.9, left), side: 1, turn: 0.62 + a.turn * 0.2, lift: Math.abs(a.lift) * 0.6, roll: a.roll * 0.4 }; }
     return { w, ...this.arcs[k] };
   }
 
@@ -365,10 +366,11 @@ export class World {
     if (gaps[0] >= 1.5 && !['loop', 'spiral'].includes(h.stunt)) h.stunt = Math.random() < 0.5 ? 'loop' : 'spiral';
     if (gaps[0] < 1.5 && ['loop', 'spiral'].includes(h.stunt)) h.stunt = null;
     this.leg = { from: this.progress, to: hole + 0.86, t0: now, t1: Math.max(now + 150, until) };
-    this.flow = { from: hole, to: hole + 1, t0: now, length: clamp((until - now) * 0.7, 120, 420) };
     this.burst = 1; this.burstAt = h.at;
     if (flip) this.flip = true;            // happens in the next dive, where the screen is all black
   }
+  // A hit inside a fast group: the hole swallows the drop and swells, the ship stays on its way.
+  swallow() { this.gulp = 1; this.burst = 0.3; this.burstAt = this.holes[this.goal].at; }
   stumble() { this.bump = 1; }
 
   resize(w, h) {
@@ -417,18 +419,19 @@ export class World {
     this.pace += (p - this.pace) * (1 - Math.exp(-dt / 110));
     const shot = this.shot(calm ? this.dives[0] : this.pace);
     this.idle += ((waiting > 0 ? 1 : 0) - this.idle) * (1 - Math.exp(-dt / (waiting > 0 ? 1500 : 260)));
-    this.idleTurn = waiting > 0 ? this.idleTurn + dt / 1000 * 16 * DEG : this.idleTurn * Math.exp(-dt / 260);
+    this.idleTurn = waiting > 0 && this.look.line ? this.idleTurn + dt / 1000 * 16 * DEG : this.idleTurn * Math.exp(-dt / 260);
     const w = calm ? 0 : Math.max(shot.w, this.idle * 0.7);
     const around = (shot.w * shot.turn * this.look.swing * DEG + this.idleTurn * this.idle) * shot.side;
     const heading = this.path(Math.min(i + 0.999, p + 0.05)).sub(this.path(p - 0.05)).normalize();
     this.view = this.view ? this.view.lerp(heading, 1 - Math.exp(-dt / 160)).normalize() : heading.clone();
-    const lift = 11 * DEG + w * shot.lift, far = this.look.back + (this.look.far - this.look.back) * w;
+    const lift = 11 * DEG + w * shot.lift, tall = this.look.line ? 0 : clamp(1.4 - this.camera.aspect),    // drops: on a tall screen further away, and always looking more at the hole
+      far = this.look.back + (this.look.far * (1 + tall * 0.45) - this.look.back) * w;
     const level = V(this.view.x, 0, this.view.z).normalize().applyAxisAngle(UP, around);
     const orbit = plain.clone().addScaledVector(level, -Math.cos(lift) * far).addScaledVector(UP, Math.sin(lift) * far);
     const cp = this.behind(p, this.look.back), chase = this.path(cp).addScaledVector(UP, 2.6);
     const eye = chase.lerp(orbit, step(0, 0.3, w));
     this.camera.position.copy(eye);
-    const want = plain.clone().lerp(ahead.at, 0.35 + w * 0.1).addScaledVector(out, 0.35);
+    const want = plain.clone().lerp(ahead.at, 0.35 + w * (this.look.line ? 0.1 : 0.2 + tall * 0.1)).addScaledVector(out, 0.35);
     this.lookAt = this.lookAt ? this.lookAt.lerp(want, 1 - Math.exp(-dt / this.look.softness)) : want;
     this.camera.up.copy(UP); this.camera.lookAt(this.lookAt); this.camera.rotateZ(shot.roll * w);
     this.camera.fov = 56 + (calm ? 0 : Math.min(22, this.speed * 0.17) * (1 - w * 0.6)); this.camera.updateProjectionMatrix();
@@ -460,12 +463,12 @@ export class World {
       h.whirl.rotation.z = now / 1000 * 1.5 * h.spin + (h.index === i + 1 ? 0 : 0);
       // Never let a hole we are not flying through black out the picture.
       const near = h.at.distanceTo(eye), through = Math.abs(cp - n) < 0.7 && w < 0.12;
-      h.group.scale.setScalar(through ? 1 : clamp((near - 7) / 9, 0.01, 1));
+      h.group.scale.setScalar((through ? 1 : clamp((near - 7) / 9, 0.01, 1)) * (n === this.goal ? 1 + this.gulp * 0.3 : 1));
       if (h.planet) h.planet.visible = h.planet.position.distanceTo(eye) > h.planetSize + 16;
     });
     this.shown.copy(at);
 
-    this.burst *= Math.exp(-dt / 95);
+    this.burst *= Math.exp(-dt / 95); this.gulp *= Math.exp(-dt / 130);
     const U = this.ink.uniforms, focus = (this.burstAt ?? ahead.at).clone().project(this.camera);
     if (focus.z < 1) U.focus.value.set((clamp(focus.x, -1.2, 1.2) * 0.5 + 0.5) * this.w, (clamp(focus.y, -1.2, 1.2) * 0.5 + 0.5) * this.h);
     U.burst.value = calm ? 0 : this.burst; U.invert.value = this.invert;

@@ -56,7 +56,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
   A missed beat switches to a low angle on the rival. In training the camera faces whoever is hitting. `angle` 1 scales all
   angles; `?angle=0.1` is almost the old side view
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
-- The rhythm line stands in the middle of the screen in Punch (in Portals only with `?line=1`), with the ring of "now" at half height and an empty line below
+- The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
 - The ink shader is shared with Portals (`space/ink.mjs`)
 
@@ -83,12 +83,16 @@ real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that s
 Two hands (`space/duo.mjs`): the button at the top switches and starts a new flight; one hand is the default. The right hand keeps
 a steady 4 for ever, as small drops on the thin vein. The left starts on the 1 only, then 1 and 3, 2 and 4, then between the beats
 (`LEFT`), moving on every `duoBars` 8 bars if the weaker hand hits 75%. Keys: F / J or the left / right arrows. The micro:bit cannot
-tell hands apart, so one hit on the pad (or space) plays every hand that is due. The left hand has the thick vein. (`apart` 78 px, `minor` 0.6 belong to the old line, `?line=1`.)
+tell hands apart, so one hit on the pad (or space) plays every hand that is due. The left hand has the thick vein. (`apart` 78 px, `minor` 0.6 belong to the line version.)
 
-The rhythm is shown by drops of ink, not a timeline: every coming hit is a drop running along the veins between the holes, and
-the hit is the moment it touches the next hole. After a hit the drops still on their way rush through together with the ship.
-`flow` 14 (distance per beat, smaller = closer together), `drop` 1 (size). `?line=1` brings the old timeline back;
-the anchor before the change is `checkpoint-portal-timeline`.
+Two ways to see the rhythm, changed with the second button at the top, also in the middle of a flight (remembered; `?line=1` / `?line=0`):
+- **Line**: the original timeline down the middle, no drops. Every hit is a jump, the camera changes sides. As it always was.
+- **Drops** (default): every coming hit is a drop of ink on the vein, and the hit is the moment it touches the hole. Hits less than
+  a beat apart, up to three, are one group: they all run into the same hole and only the last one jumps; the ones before make the
+  hole gulp. The next group already waits on the next vein. The flight always goes to the right on the screen, seen from the side,
+  with shorter dives, and on a tall phone the camera is further away. `flow` 18 (distance per beat, was 14), `drop` 1.2 (size, was 1).
+
+Anchors: `checkpoint-portal-timeline` (only the line), `checkpoint-portal-drops` (first drops, a jump for every hit).
 
 Music: `space/score.mjs`, an original piece in A minor played live on the game's beat. Five channels: bass (plays exactly the
 rhythm to hit), drums, arpeggio, strings, melody. A new one joins every `channelEvery` 20 s of play (pauses do not count), at the
