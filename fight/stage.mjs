@@ -1,7 +1,7 @@
 // The arena, the camera and everything that makes a hit feel big: freeze, stretch, rays, ink drops, flash.
 import * as THREE from '../vendor/three.module.js';
 import { brush, stroke } from '../space/ink.mjs';
-import { Painter, light, matter, line, leaf, loft, join } from './look.mjs';
+import { Painter, SKIES, light, matter, line, leaf, loft, join } from './look.mjs';
 import { Figure } from './figure.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -49,8 +49,8 @@ export class Stage {
     const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); this.scene.add(o); return o; };
     const ring = (rad, w, m, y = .006) => add(stroke(u => V(Math.cos(u * 6.283) * rad, y, Math.sin(u * 6.283) * rad), u => w * (.35 + Math.abs(Math.sin(u * 7 + rad))), 160, 4), m);
     // The floor: a round stage of stone slabs on two steps.
-    const stone = matter({ lit: 1, dim: .13, code: .12 }), soft = line(.45), softer = line(.68);
-    add(new THREE.CylinderGeometry(6.2, 6.3, .34, 96), stone, 0, -.17, 0); add(new THREE.CylinderGeometry(7.5, 7.7, .4, 96), matter({ lit: 1, dim: .3, code: .2 }), 0, -.54, 0);
+    const stone = matter({ color: 'stone', grain: .22, code: .12 }), soft = line(.45), softer = line(.68);
+    add(new THREE.CylinderGeometry(6.2, 6.3, .34, 96), stone, 0, -.17, 0); add(new THREE.CylinderGeometry(7.5, 7.7, .4, 96), matter({ color: 'step', grain: .3, code: .2 }), 0, -.54, 0);
     ring(5.75, .02, line(.15)); ring(5.55, .009, soft); ring(3.9, .008, soft); ring(2.1, .008, soft);
     for (const [from, to, n] of [[2.1, 3.9, 12], [3.9, 5.55, 20]]) for (let i = 0; i < n; i++) {
       const a = (i + .5 + (rnd() - .5) * .25) / n * 6.283; add(stroke(u => { const q = from + (to - from) * u; return V(Math.cos(a) * q, .005, Math.sin(a) * q); }, u => .007 * (.5 + Math.sin(u * 3.1)), 8, 4), softer);
@@ -64,19 +64,21 @@ export class Stage {
     // Grass in the cracks of the edge.
     const blades = []; const blade = loft([[0, .012, .012, .012], [.5, .009, .009, .009, .06], [1, .001, .001, .001, .2]], { sides: 5, steps: 5 });
     for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, q = 6.1 + rnd() * .5; if (Math.sin(a) > .55) continue; for (let k = 0; k < 7; k++) blades.push([blade, { at: [Math.cos(a) * q + (rnd() - .5) * .22, q > 6.25 ? -.32 : 0, Math.sin(a) * q + (rnd() - .5) * .22], turn: [0, rnd() * 6.283, 0], size: [1.3, .16 + rnd() * .3, 1.3] }]); }
-    add(join(blades), matter({ lit: .05, dim: 0, code: .55, far: .12 }));
+    add(join(blades), matter({ color: 'moss', code: .55 }));
 
     // The sun is only a loose brush circle, so the fighters in front of it stay clear.
     for (let k = 0; k < 4; k++) add(stroke(u => { const a = u * 6.5 + k * 1.7, q = 7.4 + k * .17 + Math.sin(a * 2 + k) * .12; return V(Math.cos(a) * q, Math.sin(a) * q, 0); }, u => (k ? .03 : .26) * Math.sin(u * 3.1) ** .7 + .012, 150, 4), line(k ? .5 : .22), 3, 7.8, -58);
+    add(new THREE.CircleGeometry(7.2, 90), matter({ color: 'disc', glow: 1, code: .3, far: .04, mist: 9.5 }), 3, 7.8, -58.4);
     // Mountains: sharp ridges, paler with every range, melting into mist at the foot.
     const mountain = (x, z, h, w, far) => {
+      const color = far > .7 ? 'hillGold' : x < 0 ? 'hillWarm' : 'hillCool';
       const g = new THREE.CylinderGeometry(0, 1, 1, 72, 26, true), a = g.attributes.position, p1 = rnd() * 6, p2 = rnd() * 6, p3 = rnd() * 6;
       for (let i = 0; i < a.count; i++) {
         const y = a.getY(i) + .5, q = Math.atan2(a.getZ(i), a.getX(i)), down = 1 - y, ridge = 1 - Math.abs(Math.sin(q * 2.5 + p1 + down * .9)), fine = 1 - Math.abs(Math.sin(q * 6.5 + p2 - down * 2.4));
         const rad = w * (Math.pow(down, 1.35) * .9 + .1 * down) * (.72 + .42 * ridge + .16 * fine + .05 * Math.sin(q * 17 + p3 + down * 9));
         a.setXYZ(i, Math.cos(q) * rad + Math.sin(y * 5 + p1) * w * .05 * y, h * (y + .05 * Math.sin(down * 11 + q * 3 + p2) * down), Math.sin(q) * rad);
       }
-      g.computeVertexNormals(); add(g, matter({ lit: .84, dim: .06, code: .4 + far * .12 + rnd() * .03, far, mist: h * .42 }), x, -3, z);
+      g.computeVertexNormals(); add(g, matter({ color, grain: .3, code: .4 + far * .12 + rnd() * .03, far: far * .75, mist: h * .42 }), x, -3, z);
     };
     for (const [x, z, h, w, far] of [[-30, -58, 21, 13, .42], [-15, -76, 31, 14, .66], [27, -62, 23, 15, .46], [45, -54, 15, 13, .42], [10, -92, 22, 22, .76], [-50, -50, 15, 14, .45], [-38, -96, 38, 17, .78], [36, -98, 36, 19, .78],
       [66, -36, 27, 16, .5], [84, -14, 19, 17, .58], [76, 12, 28, 16, .55], [-68, -30, 26, 16, .5], [-84, -6, 20, 18, .58], [-74, 20, 27, 16, .55]]) mountain(x, z, h, w, far);
@@ -84,7 +86,7 @@ export class Stage {
     const roof = loft([[0, 1, 1, 1], [.12, .78, .78, .78], [.4, .5, .5, .5], [1, .3, .3, .3]], { sides: 4, steps: 10 }), box = new THREE.BoxGeometry(1, 1, 1), tower = [];
     for (let k = 0; k < 5; k++) { const s = 1 - k * .15; tower.push([box, { at: [0, k * 1.25 + .4, 0], turn: [0, .785, 0], size: [1.15 * s, .9, 1.15 * s] }], [roof, { at: [0, k * 1.25 + .8, 0], size: [1.5 * s, .5, 1.5 * s], tag: .05 }]); }
     tower.push([new THREE.ConeGeometry(.06, 1.6, 6), { at: [0, 7, 0], tag: .05 }]);
-    const temple = add(join(tower), matter({ lit: .8, dim: .1, code: .62, far: .5 }), -12.5, .2, -38); temple.scale.setScalar(.95); temple.rotation.y = .3;
+    const temple = add(join(tower), matter({ color: 'tower', code: .62, far: .25 }), -12.5, .2, -38); temple.scale.setScalar(.95); temple.rotation.y = .3;
     // Birds.
     for (const [x, y, s] of [[-7, 13, .5], [-5.6, 13.7, .36], [-8.6, 13.9, .3], [13, 15, .4]]) add(stroke(u => V((u - .5) * 2 * s, Math.abs(Math.sin((u - .5) * 3.4)) * .42 * s, 0), u => .05 * s * Math.sin(u * 3.14) + .012, 14, 4), line(.4), x, y, -46);
 
@@ -92,7 +94,7 @@ export class Stage {
     const lamp = join([[new THREE.CylinderGeometry(.3, .36, .16, 6), { at: [0, .08, 0] }], [new THREE.CylinderGeometry(.09, .12, .78, 12), { at: [0, .55, 0], tag: .04 }], [new THREE.CylinderGeometry(.27, .17, .14, 6), { at: [0, .98, 0], tag: .08 }],
       [new THREE.CylinderGeometry(.18, .18, .28, 6), { at: [0, 1.19, 0], tag: .12 }], ...[0, 1, 2].map(k => [box, { at: [Math.cos(k * 2.094 + .52) * .15, 1.19, Math.sin(k * 2.094 + .52) * .15], turn: [0, -(k * 2.094 + .52), 0], size: [.03, .17, .11], tag: .2 }]),
       [loft([[0, .42, .42, .42], [.3, .28, .28, .28], [1, .05, .05, .05]], { sides: 6, steps: 8 }), { at: [0, 1.32, 0], size: [1, .26, 1], tag: .04 }], [new THREE.SphereGeometry(.065, 14, 10), { at: [0, 1.65, 0], tag: .1 }]]);
-    for (const [x, z] of [[-3.7, -4.5], [4.1, -4.2]]) { const o = add(lamp, matter({ lit: 1, dim: .16, code: .66, far: .2 }), x, 0, z); o.rotation.y = x; o.scale.setScalar(1.12); }
+    for (const [x, z] of [[-3.7, -4.5], [4.1, -4.2]]) { const o = add(lamp, matter({ color: 'step', code: .66 }), x, 0, z); o.rotation.y = x; o.scale.setScalar(1.12); }
 
     // Bamboo, with leaves that move.
     const cane = [], leaves = [[], []], shape = new THREE.BufferGeometry(), px = [], ix = [];
@@ -110,24 +112,24 @@ export class Stage {
         for (let k = 0; k < 4; k++) leaves[z < -5.5 ? 1 : 0].push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - .5) * 1.4, -way + (k - 1.5) * .55, -.25 - rnd() * .5, 'YZX')), V(.38 + rnd() * .42, .9, .8)));
       }
     });
-    add(join(cane), matter({ lit: .95, dim: .1, code: .72, far: .3 }));
-    leaves.forEach((list, k) => { const m = new THREE.InstancedMesh(shape, leaf(k ? .66 : .42), list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.frustumCulled = false; this.scene.add(m); });
+    add(join(cane), matter({ color: 'cane', code: .72, far: .18 }));
+    leaves.forEach((list, k) => { const m = new THREE.InstancedMesh(shape, leaf(k ? .42 : .12), list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.frustumCulled = false; this.scene.add(m); });
     // Leaves that fall across the stage, some of them close to the eye.
-    this.falling = new THREE.InstancedMesh(shape, leaf(.05), 20); this.falling.frustumCulled = false; this.scene.add(this.falling);
+    this.falling = new THREE.InstancedMesh(shape, leaf(0, 'hillWarm'), 20); this.falling.frustumCulled = false; this.scene.add(this.falling);
     this.fall = Array.from({ length: 20 }, (_, i) => ({ x: rnd() * 14 - 7, y: rnd() * 5, z: i < 2 ? 1 + rnd() * .8 : -1 - rnd() * 5, v: .22 + rnd() * .3, a: rnd() * 6, s: .1 + rnd() * .09 }));
   }
 
   effects() {
     // Star of the impact.
     const points = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = i % 2 ? .36 : .72 + .5 * Math.abs(Math.sin(i * 2.7)); points.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
-    this.star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)), matter({ lit: 1, dim: 1, code: .85, hero: 1 })); this.star.visible = false; this.scene.add(this.star);
-    this.starCore = new THREE.Mesh(this.star.geometry, matter({ lit: 1, dim: 1, code: .35, hero: 1, red: 1 })); this.starCore.scale.setScalar(.5); this.starCore.position.z = .02; this.star.add(this.starCore);
-    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), matter({ lit: 0, dim: 0, code: .5 }), 90); this.drops.frustumCulled = false; this.scene.add(this.drops);
+    this.star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)), matter({ color: 'flash', glow: 1, code: .85, hero: 1 })); this.star.visible = false; this.scene.add(this.star);
+    this.starCore = new THREE.Mesh(this.star.geometry, matter({ color: 'red', glow: 1, code: .35, hero: 1 })); this.starCore.scale.setScalar(.5); this.starCore.position.z = .02; this.star.add(this.starCore);
+    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), matter({ color: 'dark', code: .5 }), 90); this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.dropAt = Array.from({ length: 90 }, () => ({ at: V(0, -9, 0), v: V(), size: 0 })); this.nextDrop = 0;
     // Ink that fell stays on the floor for the whole fight.
     const blot = [], bi = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = 1 + .22 * Math.sin(a * 3 + 1) + .3 * Math.max(0, Math.sin(a * 7)) ** 6 + .1 * Math.sin(a * 11); blot.push(Math.cos(a) * q, 0, Math.sin(a) * q); if (i) bi.push(0, i, (i + 1) % 26); }
     const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(blot, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(blot.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); bg.setIndex(bi);
-    this.blots = new THREE.InstancedMesh(bg, matter({ lit: 0, dim: 0, code: .12 }), 70); this.blots.frustumCulled = false; this.scene.add(this.blots); this.nextBlot = 0;
+    this.blots = new THREE.InstancedMesh(bg, matter({ color: 'dark', code: .12 }), 70); this.blots.frustumCulled = false; this.scene.add(this.blots); this.nextBlot = 0;
     // A ring that opens from a strong hit.
     this.wave = new THREE.Mesh(stroke(u => V(Math.cos(u * 6.283), Math.sin(u * 6.283), 0), u => .012 + .03 * Math.abs(Math.sin(u * 9.4 + 1)), 90, 4), brush); this.wave.visible = false; this.wave.frustumCulled = false; this.scene.add(this.wave);
     // The brush mark left by a fast fist or foot.
@@ -139,7 +141,7 @@ export class Stage {
 
   reset(rival) {
     this.me?.dispose(); this.foe?.dispose(); this.blots.count = this.nextBlot = 0; this.waveAge = 1;
-    this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1);
+    this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1); this.painter.uniforms.heaven.value = SKIES[rival % SKIES.length];
     this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = this.clashes = 0; this.tension = this.lean = this.back = 0; this.ending = null; this.fell = false; this.struck = null; this.roam = 0;
     this.shot = 'side'; this.shotTime = 0; this.eye = { ...SHOTS.side };
   }
@@ -169,7 +171,7 @@ export class Stage {
     const at = from.point(limb); at.x += dir * .08; at.z += .25;
     this.star.position.copy(at); this.starSize = p.star; this.starAge = 0; if (p.freeze > 60 && !this.calm) { this.waveAge = 0; this.wave.position.copy(at); } this.star.rotation.z = Math.random() * 6;
     this.freeze = this.calm ? 0 : p.freeze; this.shake = this.calm ? 0 : p.shake; this.burst = this.calm ? 0 : p.burst; this.focus = at; this.struck = from === this.me ? this.foe : this.me; this.struck.gust = 1.4;
-    if (!this.calm) { this.zoom = Math.max(this.zoom, p.zoom); if (p.turn) { this.turn = 1; this.flash = 70; } }
+    if (!this.calm) { this.zoom = Math.max(this.zoom, p.zoom); if (p.turn) { this.turn = 1; this.flash = 150; } }
     this.drift += dir * p.push;
     for (let i = 0; i < p.drops; i++) {
       const d = this.dropAt[this.nextDrop++ % this.dropAt.length], a = (Math.random() - .35) * 2.2, s = 1.5 + Math.random() * 4.5;
@@ -230,8 +232,8 @@ export class Stage {
         const above = d.at.y > .01; d.v.y -= 11 * k; d.at.addScaledVector(d.v, k);
         if (above && d.at.y <= .01 && Math.hypot(d.at.x, d.at.z) < 5.9) {
           const n = this.nextBlot++ % 70, s = d.size * (1.3 + Math.random()); this.blots.count = Math.min(70, this.nextBlot);
-          this.blots.setMatrixAt(n, m.compose(V(d.at.x, .009, d.at.z), q.setFromAxisAngle(V(0, 1, 0), Math.atan2(-d.v.z, d.v.x)), V(s * 1.7, 1, s))); this.blots.instanceMatrix.needsUpdate = true; d.at.y = -2;
-        }
+          this.blots.setMatrixAt(n, m.compose(V(d.at.x, .009, d.at.z), q.setFromAxisAngle(V(0, 1, 0), Math.atan2(-d.v.z, d.v.x)), V(s * 1.7, 1, s))); this.blots.instanceMatrix.needsUpdate = true; d.at.y = -40;
+        } else if (d.at.y < -.9) d.at.y = -40;          // out of sight
       }
       q.setFromUnitVectors(V(1, 0, 0), d.v.clone().normalize().lengthSq() ? d.v.clone().normalize() : V(1, 0, 0));
       this.drops.setMatrixAt(i, m.compose(d.at, q, V(d.size * (1 + d.v.length() * .22), d.size, d.size)));
@@ -268,7 +270,7 @@ export class Stage {
 
     const U = this.painter.uniforms;
     if (this.focus) { const f = this.focus.clone().project(this.camera); U.focus.value.set((f.x * .5 + .5) * this.painter.w, (f.y * .5 + .5) * this.painter.h); }
-    U.burst.value = this.burst; U.invert.value = this.flash > 0 ? 1 : 0; U.fringe.value = this.look.fringe * (1 + this.burst * 5);
+    U.burst.value = this.burst; U.surge.value += ((this.burst > .3 ? 1 : 0) - U.surge.value) * (1 - fade(this.burst > .3 ? 60 : 700)); U.invert.value = this.flash > 0 ? 1 : 0; U.fringe.value = this.look.fringe * (1 + this.burst * 5);
     this.painter.paint(this.scene, this.camera, V((this.me.group.position.x + this.foe.group.position.x) / 2, .9, 0));
   }
 }

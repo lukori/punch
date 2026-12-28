@@ -113,6 +113,8 @@ const FIST = join([
   ...[-1.5, -.5, .5, 1.5].flatMap((k, i) => [[ball, { at: [.002, .036 - Math.abs(k) * .003, k * .0235], size: [.04, .021, .0128], tag: i % 2 ? .035 : .07 }], [ball, { at: [-.031, .014, k * .0225], size: [.017, .032, .0124], tag: i % 2 ? .07 : .035 }]]),
   [ball, { at: [-.045, -.004, .008], turn: [1.15, 0, .1], size: [.0145, .034, .0145], tag: .105 }],
 ]);
+// The hero's scarf, wound twice around the neck.
+const COWL = join([[loft([[-.05, .155, .165, .185], [.03, .15, .16, .165], [.1, .1, .115, .11], [.13, .085, .1, .09]], { sides: 30, steps: 14, fold: (u, a) => .05 * Math.sin(a * 3 + u * 9), open: true }), {}], [new THREE.TorusGeometry(1, .24, 10, 34).rotateX(Math.PI / 2), { at: [-.01, .1, 0], turn: [.12, 0, -.2], size: [.108, .16, .105], tag: .05 }]]);
 const lathe = keys => loft(keys, { sides: 20, steps: 16 });
 // The foot points to +x, its ankle is at 0.
 const FOOT = {
@@ -143,8 +145,8 @@ const RINGS = TORSO.me.length * 2 - 1, SIDES = 24;
 
 // A ribbon hanging from a point: scarf, braid, sash. Lives in world space.
 class Ribbon {
-  constructor(scene, material, n, length, width) {
-    Object.assign(this, { n, gap: length / n, width });
+  constructor(scene, material, n, length, width, light = 1) {       // light: how much the wind carries it
+    Object.assign(this, { n, gap: length / n, width, light });
     this.at = Array.from({ length: n + 1 }, () => V()); const flat = []; this.old = this.at.map(p => p.clone()); this.fresh = true;
     const g = new THREE.BufferGeometry(); this.pos = new Float32Array((n + 1) * 6); const uv = [], index = [];
     for (let i = 0; i <= n; i++) { uv.push(i / n, 0, i / n, 1); flat.push(0, .3, 1, 0, .3, 1); if (i < n) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); }
@@ -158,13 +160,16 @@ class Ribbon {
     this.at.forEach((p, i) => {
       if (!i) { p.copy(root); return; }
       const v = p.clone().sub(this.old[i]).multiplyScalar(Math.exp(-k * 4)); this.old[i].copy(p);
-      p.add(v).addScaledVector(wind, k * k * 9); p.y -= k * k * 5.5; p.y += Math.sin(t / 170 - i * .9) * k * k * 16;
+      p.add(v).addScaledVector(wind, k * k * 9 * this.light); p.y -= k * k * 5.5; p.y += Math.sin(t / 170 - i * .9) * k * k * 16;
     });
     for (let pass = 0; pass < 3; pass++) for (let i = 1; i <= this.n; i++) {
       const d = this.at[i].clone().sub(this.at[i - 1]), l = d.length() || 1;
       this.at[i].copy(this.at[i - 1]).addScaledVector(d, this.gap / l);
       if (this.at[i].y < .03) this.at[i].y = .03;
     }
+    this.draw();
+  }
+  draw() {
     for (let i = 0; i <= this.n; i++) {
       const a = this.at[Math.max(0, i - 1)], b = this.at[Math.min(this.n, i + 1)], w = this.width(i / this.n);
       const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, p = this.at[i];
@@ -174,10 +179,32 @@ class Ribbon {
   }
 }
 
+// A wide piece of cloth that flies behind: the same thread, with a smooth folded sheet hung on it.
+const LONG = 26, ACROSS = 15;
+class Cape extends Ribbon {
+  constructor(...a) {
+    super(...a); const g = this.mesh.geometry = new THREE.BufferGeometry(), index = [];
+    for (let i = 0; i + 1 < LONG; i++) for (let j = 0; j + 1 < ACROSS; j++) { const k = i * ACROSS + j; index.push(k, k + ACROSS, k + 1, k + 1, k + ACROSS, k + ACROSS + 1); }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LONG * ACROSS * 3), 3)); g.setIndex(index); this.curve = new THREE.CatmullRomCurve3(this.at);
+  }
+  draw() {
+    const pos = this.mesh.geometry.attributes.position, c = this.curve, d = V();
+    for (let i = 0; i < LONG; i++) {
+      const u = i / (LONG - 1), p = c.getPoint(u); c.getTangent(u, d); const l = Math.hypot(d.x, d.y) || 1, w = this.width(u);
+      for (let j = 0; j < ACROSS; j++) {
+        const v = j / (ACROSS - 1) * 2 - 1, s = v * w * (1 + .1 * Math.sin(u * 9 - this.sway * 2 + v)), end = u * u * .07 * Math.sin(v * 5 + 1) * (u > .5 ? 1 : 0);      // an uneven hem
+        const fold = u * (.05 * Math.sin(v * 7 + u * 4 + this.sway) + .03 * Math.sin(v * 13 - u * 6 + this.sway * 1.6)) - (1 - u) * .07 * v * v;
+        pos.setXYZ(i * ACROSS + j, p.x - d.y / l * s + d.x * end, p.y + d.x / l * s + d.y * end, p.z + fold - .02 + v * w * .45);
+      }
+    }
+    pos.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
+  }
+}
+
 // ---- who is who -----------------------------------------------------------------------------
 const hero = 1;
-const black = code => matter({ lit: .3, dim: .02, rim: .66, code, hero }), white = code => matter({ lit: 1, dim: .5, code, hero });
-const red = code => matter({ lit: 1, dim: .3, code, red: 1, hero }), dark = code => matter({ lit: .12, dim: 0, rim: .5, code, hero });
+const paint = (color, rim = .5) => code => matter({ color, rim, code, hero });
+const suit = paint('suit', .8), pants = paint('pants', .8), cloak = paint('cloak', .7), white = paint('cream', 0), red = paint('red'), wine = paint('wine'), dark = paint('dark', .4), sash = paint('sky', 0);
 
 export class Figure {
   // look: 'me' or 0, 1, 2 for the three rivals. side: 1 faces right, -1 faces left.
@@ -187,30 +214,30 @@ export class Figure {
     this.now = FLAT.stand.slice(); this.stance = 'stand'; this.queue = []; this.time = 0; this.push = 0; this.ribbons = [];
     this.sink = new Spring(260, 17); this.drag = new Spring(240, 15); this.hem = new Spring(120, 8); this.load = { name: 'load', much: 0 }; this.force = 1; this.gust = 0; this.shiver = 0;
     this.slip = { ff: 0, fb: 0 }; this.steps = {}; this.wasAt = null;
-    const me = look === 'me', leg = me ? black : red, arm = me ? black : white;
+    const me = look === 'me', leg = me ? pants : wine, skinny = paint(me ? 'skin' : 'pale', 0), arm = me ? suit : skinny;
     this.part = {}; this.made = [];
     const add = (name, geometry, material, parent = this.group) => { const m = new THREE.Mesh(geometry, material); m.frustumCulled = false; m.layers.enable(1); parent.add(m); this.part[name] = m; return m; };
     const own = g => { this.made.push(g); return g; };
     this.rings = this.along(TORSO[me ? 'me' : 'foe']);
-    add('torso', own(this.sheet(RINGS, SIDES, true)), me ? black(.1) : red(.1));
+    add('torso', own(this.sheet(RINGS, SIDES, true)), me ? suit(.1) : red(.1));
     for (const [s, code] of [['F', .5], ['B', .28]]) {
       const skin = arm(code); add('ua' + s, SHAPES.upperArm, skin); add('fa' + s, SHAPES.foreArm, me ? skin : dark(code)); add('el' + s, ball, skin); add('de' + s, ball, me ? this.part.torso.material : skin);
       if (me) add('wr' + s, SHAPES.wrap, white(code + .05)); else add('sl' + s, SHAPES.sleeve, red(code + .15));
-      add('fist' + s, FIST, (me ? black : white)(code + .09));
+      add('fist' + s, FIST, skinny(code + .09));
       const l = leg(code + .22); add('th' + s, me ? SHAPES.thigh : SHAPES.baggyThigh, l); add('sh' + s, me ? SHAPES.shin : SHAPES.baggyShin, l); add('kn' + s, ball, l);
       if (!me) add('an' + s, SHAPES.ankle, white(code + .27));
       const foot = this.part['foot' + s] = new THREE.Group(); this.group.add(foot);
       add('up' + s, FOOT.upper, (me ? white : dark)(code + .3), foot); add('so' + s, FOOT.sole, (me ? dark : white)(code + .35), foot);
     }
-    add('neck', SHAPES.foreArm, me ? this.part.torso.material : white(.8));
+    add('neck', SHAPES.foreArm, skinny(.8)); if (me) add('cowl', COWL, cloak(.2));
     this.head = new THREE.Group(); this.group.add(this.head); this.makeHead((name, g, m) => add(name, own(g), m, this.head));
-    add('belt', own(new THREE.TorusGeometry(1, .2, 10, 32)), me ? white(.02) : dark(.02));
+    add('belt', own(new THREE.TorusGeometry(1, .2, 10, 32)), me ? sash(.02) : dark(.02));
+    add('skirt', SHAPES.skirt, (me ? suit : wine)(.17));
     if (!me) {
-      add('skirt', SHAPES.skirt, red(.17));
       this.lapels = [1, -1].map(k => [k, add('lapel' + k, own(this.sheet(10, 2, false)), (look === 2 ? dark : white)(k > 0 ? .24 : .2))]);
     }
     const thin = w => u => w * (1 - u * .55);
-    if (me) this.ribbons.push([new Ribbon(scene, white(.66), 12, 1, thin(.058)), 'nape'], [new Ribbon(scene, white(.76), 10, .8, thin(.046)), 'nape'], [new Ribbon(scene, white(.86), 7, .42, thin(.034)), 'belt']);
+    if (me) this.ribbons.push([new Cape(scene, cloak(.93), 12, 1.4, u => .085 + .13 * Math.sin(u * 2.3), 3), 'back'], [new Ribbon(scene, white(.66), 12, 1, thin(.058)), 'nape'], [new Ribbon(scene, white(.76), 10, .8, thin(.046)), 'nape'], [new Ribbon(scene, sash(.86), 7, .42, thin(.034)), 'belt']);
     else this.ribbons.push([new Ribbon(scene, dark(.66), 9, .66, thin(.046)), 'belt'], [new Ribbon(scene, dark(.74), 8, .5, thin(.04)), 'belt']);
     if (look === 1) this.ribbons.push([new Ribbon(scene, dark(.9), 14, 1, u => .05 * (1 - u * .5) * (.75 + .35 * Math.abs(Math.sin(u * 19)))), 'nape']);
   }
@@ -227,14 +254,16 @@ export class Figure {
   }
 
   makeHead(add) {
-    const me = this.look === 'me', skin = [[skull(me ? .55 : .75), { at: [0, .01, 0] }]], hair = [], other = [];
+    const me = this.look === 'me', skin = [[skull(me ? .55 : .75), { at: [0, .01, 0] }]], hair = [], other = [], eyes = [];
     const spike = (list, x, y, z, turn, long, wide, tag = 0) => list.push([lock, { at: [x, y, z], turn, size: [wide, long, wide], tag }]);
-    for (const s of [1, -1]) skin.push([ball, { at: [-.008, -.012, .092 * s], turn: [0, .3 * s, .15], size: [.02, .032, .009], tag: .05 }]);
+    for (const s of [1, -1]) skin.push([ball, { at: [-.008, -.012, .092 * s], turn: [0, .3 * s, .15], size: [.015, .026, .008], tag: .05 }]);
     if (me) {
-      for (const s of [1, -1]) other.push([ball, { at: [.079, .022, .04 * s], turn: [0, -.42 * s, .26], size: [.013, .0105, .025] }]);         // narrow bright eyes
+      for (const s of [1, -1]) other.push([ball, { at: [.08, .017, .04 * s], turn: [0, -.42 * s, .16], size: [.011, .0095, .024], tag: .1 }]), eyes.push([ball, { at: [.0885, .0175, .0375 * s], turn: [0, -.42 * s, 0], size: [.0045, .0088, .0095] }]);         // narrow bright eyes
       other.push([new THREE.TorusGeometry(1, .13, 10, 40).rotateX(Math.PI / 2), { at: [-.004, .07, 0], turn: [0, 0, -.12], size: [.112, .14, .094], tag: .12 }], [ball, { at: [-.118, .082, 0], size: [.02, .022, .026], tag: .2 }]);
       for (let i = 0; i < 22; i++) { const a = i / 22, r = i % 3 - 1; spike(hair, .045 - a * .15, .1 + Math.sin(a * 2.6) * .035 - a * .05, r * .046, [r * .5, 0, .25 + a * 1.75], .1 + (i % 4) * .018, .05, (i % 3) * .035); }
-      add('skin', join(skin), black(.62)); add('hair', join(hair), black(.72)); add('light', join(other), white(.3)); return;
+      const face = []; for (const s of [1, -1]) face.push([ball, { at: [.09, .036, .038 * s], turn: [.3 * s, -.35 * s, -.3], size: [.012, .0065, .028] }]);
+      face.push([ball, { at: [.09, -.062, 0], size: [.006, .003, .018] }]);
+      add('skin', join(skin), paint('skin', 0)(.62)); add('hair', join(hair), dark(.72)); add('light', join(other), white(.3)); add('eyes', join(eyes), matter({ color: 'eye', glow: 1, code: .45, hero })); add('face', join(face), dark(.4)); return;
     }
     for (const s of [1, -1]) {
       other.push([ball, { at: [.084, .024, .039 * s], turn: [0, -.4 * s, .12], size: [.009, .0085, .019] }], [ball, { at: [.096, .05, .039 * s], turn: [.35 * s, -.35 * s, -.38], size: [.011, .0085, .03] }]);
@@ -247,7 +276,7 @@ export class Figure {
       hair.push([ball, { at: [-.03, .03, 0], size: [.1, .125, .1] }]);
       // Woven in twelve parts: a line between every two.
       const parts = Array.from({ length: 12 }, (_, k) => { const g = hat.clone(); g.setIndex([...hat.index.array].filter((_, i) => Math.floor(Math.floor(i / 6) % 48 / 4) === k)); return [g, { at: [-.01, .085, 0], turn: [0, 0, -.12], size: [1, .2, 1], tag: (k % 2) * .035 }]; });
-      add('hat', join(parts), matter({ lit: 1, dim: .1, code: .33, hero }));
+      add('hat', join(parts), matter({ color: 'straw', rim: .5, code: .33, hero }));
     } else if (this.look === 1) {   // shaved front and a braid
       hair.push([ball, { at: [-.036, .035, 0], size: [.1, .13, .101] }], [ball, { at: [-.13, .06, 0], size: [.046, .05, .046], tag: .05 }], [new THREE.TorusGeometry(1, .3, 8, 20).rotateY(Math.PI / 2), { at: [-.112, .058, 0], size: .034, tag: .1 }]);
     } else {                        // a wild mane
@@ -255,7 +284,7 @@ export class Figure {
       for (let i = 0; i < 34; i++) { const a = i / 34, r = i % 5 - 2; spike(hair, Math.cos(.6 + a * 2.9) * .08 - .02, .03 + Math.sin(.6 + a * 2.9) * .1, r * .036, [r * .28, 0, a * 2.7 - .95], .2 + (i % 4) * .045, .085, (i % 3) * .035); }
       for (const s of [1, -1]) spike(hair, .0, -.02, .088 * s, [0, 0, Math.PI - .15], .12, .05, .035);
     }
-    add('skin', join(skin), white(.62)); if (hair.length) add('hair', join(hair), dark(.84)); add('light', join(other), dark(.45));
+    add('skin', join(skin), paint('pale', 0)(.62)); if (hair.length) add('hair', join(hair), dark(.84)); add('light', join(other), dark(.45));
   }
 
   // force: how hard a blow lands on the one who takes it. A light jab only makes him flinch.
@@ -309,7 +338,7 @@ export class Figure {
     this.pose = p; this.build(p); this.group.updateMatrixWorld(true);
     this.gust *= Math.exp(-dt / 160);
     const wind = V(-this.side * (1.15 + this.gust * 2.4), .1 + this.gust * .9, .1);
-    for (const [r, where] of this.ribbons) r.update(this.group.localToWorld(where === 'nape' ? p.head.clone().add(V(-.12, .05, 0)) : p.hip.clone().add(V(-.1, .08, .1))), wind, t, dt);
+    for (const [r, where] of this.ribbons) r.update(this.group.localToWorld(where === 'nape' ? p.head.clone().add(V(-.12, .05, 0)) : where === 'back' ? p.chest.clone().add(V(-.1, .06, 0)) : p.hip.clone().add(V(-.1, .08, .1))), wind, t, dt);
   }
   // On the way back every part has its own time, a foot is lifted and not dragged, and a kick folds before it comes down.
   homeward(from, to, u) {
@@ -390,6 +419,7 @@ export class Figure {
       const shoe = P['foot' + k], air = Math.min(1, Math.max(0, (foot.y - .04) / .3)); shoe.position.copy(ankle);
       shoe.quaternion.identity().slerp(this.turn(knee.clone().sub(ankle).normalize(), V(.6, 1, 0)), air); shoe.scale.setScalar(1.08);
     }
+    if (P.cowl) { P.cowl.position.copy(top).addScaledVector(up, -.02); P.cowl.quaternion.copy(this.turn(up, V(1, 0, -.35 * s))); }
     this.bone(P.neck, top.clone().addScaledVector(up, -.07), p.head.clone().add(V(-.02, -.05, 0)), V(1, 0, 0), 1.25);
     this.head.position.copy(p.head).add(V(0, .02, 0)); const n = p.head.clone().sub(p.chest); this.head.rotation.z = -Math.atan2(n.x, n.y) * .75 + .15;
   }
