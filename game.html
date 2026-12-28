@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punch</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f0b429; color: #1b1714; font: 18px/1.5 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #panel { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #f0b429e6; }
+  #panel[hidden] { display: none; }
+  h1 { font-size: clamp(44px, 9vw, 92px); line-height: 1; margin: 0; font-weight: 900; }
+  #panel p { margin: 0; max-width: 30em; }
+  button { font: inherit; font-weight: 700; color: #fff6e0; background: #1b1714; border: 0; border-radius: 8px; padding: 10px 26px; min-height: 48px; cursor: pointer; }
+  button:hover { background: #b3261e; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #b3261e; outline-offset: 3px; }
+  button.quiet { background: none; color: inherit; text-decoration: underline; font-weight: 400; }
+  a { color: inherit; }
+  #status { font-size: 16px; }
+  #debug { position: fixed; top: 90px; left: 12px; padding: 10px; background: #1b1714; color: #fff6e0; font-size: 14px; border-radius: 8px; direction: ltr; }
+  #debug div { display: flex; align-items: center; gap: 6px; }
+  #debug span { flex: 1; min-width: 130px; }
+  #debug button { min-height: 28px; padding: 0 10px; background: #453d36; }
+  #debug pre { margin: 0 0 8px; }
+</style>
+<canvas id="stage" role="img" aria-label="זירת קרב בין שני לוחמים"></canvas>
+<div id="panel">
+  <h1 id="title">Punch</h1>
+  <p id="text">היריב מכה בקצב. להקשיב, ואז להחזיר לו את אותו קצב על הכרית.</p>
+  <button id="go">להתחיל</button>
+  <button id="again" class="quiet" hidden>חימום מחדש</button>
+  <p id="status" role="status"></p>
+</div>
+<script type="module">
+  import { Fight, OPPONENTS, RULES, HELP, measureOffset } from '/rhythm.mjs';
+  import { microbit, keyboard } from '/input.mjs';
+  import { startSound, play } from '/sound.mjs';
+  import { Fighter } from '/fighters.mjs';
+
+  const $ = s => document.querySelector(s);
+  const INK = '#1b1714', RED = '#b3261e', CREAM = '#fff6e0', GROUND = '#d99a14';
+  const query = new URLSearchParams(location.search);
+  const rules = { ...RULES };
+  for (const k in rules) if (Number(query.get(k))) rules[k] = Number(query.get(k));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let mode = 'menu';            // menu | warmup | fight | after
+  let level = 0, fight = null, warm = null, nextStep = 0, ready = 0;
+  let me = new Fighter(INK, CREAM), foe = new Fighter(RED, INK);
+  let queue = [], marks = [], bursts = [], note = null, shake = 0, freeze = 0, log = [];
+
+  // ---- timing correction, remembered per input -------------------------------------------
+  const offsets = JSON.parse(localStorage.getItem('punch-offsets') ?? '{}');
+  const offsetOf = src => offsets[src] ?? 0;
+  let lastSrc = null;           // the input the player is actually using
+  const calibrated = () => (lastSrc ?? (connected ? 'microbit' : 'keyboard')) in offsets;
+
+  // ---- input -----------------------------------------------------------------------------
+  let connected = false;
+  const detector = microbit(onHit, on => {
+    connected = on;
+    if (mode === 'menu') $('#status').textContent = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר. אפשר לשחק בינתיים עם מקש הרווח.';
+  }, query);
+  keyboard(onHit);
+
+  let landed = false, lastSwing = 0;
+  function onHit(h) {
+    const now = performance.now();
+    lastSrc = h.src;
+    if (mode === 'warmup') { warm.hits.push(h); me.punch('b', now); me.snap(); play.punch(); return; }
+    if (mode === 'after') { if (now > ready) next(); return; }
+    if (mode !== 'fight') return;
+    log.push(`HIT ${h.src} ${Math.round(h.t - fight.start)}`);
+    landed = false;
+    fight.hit(h.t - offsetOf(h.src));
+    // Every hit on the pad moves the player, also when it lands on nothing.
+    if (!landed && mode === 'fight' && now - lastSwing > 200) {
+      lastSwing = now; me.act('air', now); me.snap(); play.whiff();
+    }
+  }
+
+  // ---- flow ------------------------------------------------------------------------------
+  function panel(title, text, go) {
+    $('#title').textContent = title; $('#text').textContent = text; $('#go').textContent = go;
+    $('#again').hidden = !calibrated();
+    $('#status').textContent = '';
+    $('#panel').hidden = false;
+  }
+  function reset() {
+    me = new Fighter(INK, CREAM); foe = new Fighter(RED, INK);
+    queue = []; marks = []; bursts = []; nextStep = -8; note = null;
+    $('#panel').hidden = true;
+    document.activeElement?.blur();
+  }
+  async function next() {
+    if (mode === 'busy') return;
+    mode = 'busy';
+    await startSound();
+    if (!calibrated()) return warmup();
+    reset();
+    const beat = 60000 / (OPPONENTS[level].bpm * rules.tempo);
+    fight = new Fight(OPPONENTS[level], performance.now() + beat * 4 + 400, { rules, onEvent });
+    mode = 'fight';
+    log.push(`FIGHT ${OPPONENTS[level].name} ${JSON.stringify(offsets)}`);
+  }
+  function warmup() {
+    reset();
+    const beat = 750, start = performance.now() + beat * 4 + 400;
+    warm = { beat, start, hits: [], beats: Array.from({ length: 8 }, (_, i) => start + i * beat) };
+    mode = 'warmup';
+  }
+  function endWarmup() {
+    const count = {};
+    for (const h of warm.hits) count[h.src] = (count[h.src] ?? 0) + 1;
+    const src = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    const off = src ? measureOffset(warm.hits.filter(h => h.src === src).map(h => h.t), warm.beats) : null;
+    mode = 'menu';
+    log.push(`WARMUP offset=${off} hits=${warm.hits.map(h => h.src[0] + Math.round(h.t - warm.start))}`); saveLog();
+    if (off === null) {
+      panel('עוד פעם', warm.hits.length < 5 ? 'כמעט לא נקלטו מכות. לתת מכה אחת על כל תקתוק, קצת יותר חזק.' : 'המכות לא התיישבו על הקצב. לתת מכה אחת על כל תקתוק.', 'לנסות שוב');
+      return;
+    }
+    lastSrc = src;
+    offsets[src] = off;
+    localStorage.setItem('punch-offsets', JSON.stringify(offsets));
+    log.push(`OFFSET ${src} ${off}`);
+    next();
+  }
+  $('#go').onclick = next;
+  $('#again').onclick = async () => { mode = 'busy'; await startSound(); warmup(); };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (mode === 'fight' || mode === 'warmup')) {
+      mode = 'menu'; panel('הפסקה', 'הקרב נעצר כי החלון הוסתר.', 'להתחיל שוב');
+    }
+  });
+
+  // ---- what happens in the fight ---------------------------------------------------------
+  function onEvent(e) {
+    const now = performance.now();
+    if (e.type === 'hit') {
+      landed = true; lastSwing = now;
+      me.punch(e.note.kind, now); me.snap(); foe.act('hurt', now);
+      play.punch();
+      marks.push({ step: e.note.step, off: e.off, grade: e.grade, round: fight.at(e.note.t).k });
+      bursts.push({ t: now, side: 1, high: e.note.kind === 'p', big: e.grade === 'perfect' });
+      freeze = calm ? 0 : now + (e.grade === 'perfect' ? 60 : 25);
+      if (!calm) shake = e.grade === 'perfect' ? 9 : 4;
+      say(e.grade === 'perfect' ? 'בול!' : e.off < 0 ? 'מוקדם' : 'מאוחר', 500);
+      log.push(`  note ${e.note.kind}${e.note.step} off=${Math.round(e.off)}`);
+    } else if (e.type === 'miss' || e.type === 'extra') {
+      // The opponent does not move here: it only punches in its own turn, never because of a hit on the pad.
+      if (e.type === 'miss') play.hurt();
+      say(e.type === 'miss' ? 'פספוס' : 'מכה מיותרת', 500);
+      log.push('  ' + e.type);
+    } else if (e.type === 'round') {
+      if (e.changed) say(e.changed > 0 ? 'העזרה חזרה' : e.help === HELP.beat ? 'יפה! עכשיו בלי סימנים' : 'יפה! עכשיו בלי מטרונום', 1600);
+      // Always early or always late by the same amount is delay, not rhythm: absorb it bit by bit.
+      if (e.drift !== null && lastSrc) {
+        offsets[lastSrc] = Math.round(Math.max(-250, Math.min(400, offsetOf(lastSrc) + e.drift * 0.5)));
+        localStorage.setItem('punch-offsets', JSON.stringify(offsets));
+      }
+      log.push(`round accuracy=${e.accuracy.toFixed(2)} drift=${Math.round(e.drift ?? 0)} help=${e.help} offset=${offsetOf(lastSrc)}`);
+      saveLog();
+    } else if (e.type === 'over') {
+      const win = e.result === 'win';
+      (win ? foe : me).act('down', now); (win ? me : foe).act('win', now);
+      play.bell(); mode = 'ending'; note = null;
+      log.push(`OVER ${e.result}`); saveLog();
+      const last = level === OPPONENTS.length - 1, beaten = OPPONENTS[level].name;
+      if (win) level = last ? 0 : level + 1;
+      setTimeout(() => {
+        mode = 'after'; ready = performance.now() + 600;
+        if (!win) panel('נוק־אאוט', `${beaten} ניצח הפעם.`, 'קרב חוזר');
+        else if (last) panel('אלוף!', 'כל היריבים נפלו.', 'מהתחלה');
+        else panel('ניצחון!', `${beaten} נפל. הבא בתור: ${OPPONENTS[level].name}, מהיר יותר.`, 'לקרב הבא');
+        $('#status').textContent = 'אפשר גם פשוט לתת מכה כדי להמשיך.';
+      }, 1500);
+    }
+  }
+  // Kept by server.py in logs/last.txt, on this computer only.
+  function saveLog() { fetch('/log', { method: 'POST', body: log.slice(-1500).join('\n') }).catch(() => {}); }
+  function say(text, ms) {
+    const now = performance.now();
+    if (note && note.long && now < note.until && ms < 1000) return;
+    note = { text, until: now + ms, long: ms >= 1000 };
+  }
+
+  // Sounds are planned a moment ahead, one eighth note at a time.
+  setInterval(() => {
+    const now = performance.now();
+    const base = mode === 'fight' ? fight : mode === 'warmup' ? warm : null;
+    if (!base) return;
+    for (; ; nextStep++) {
+      const t = base.start + nextStep * base.beat / 2;
+      if (t > now + 160) break;
+      const step = ((nextStep % 8) + 8) % 8, bar = Math.floor(nextStep / 8);
+      const onBeat = step % 2 === 0;
+      if (mode === 'warmup') { if (onBeat && nextStep < 16) play.tick(t, step === 0); continue; }
+      const call = bar < 0 || bar % 2 === 0;
+      if (onBeat && (call || fight.help > HELP.heart)) play.tick(t, step === 0);
+      const kind = bar >= 0 && call ? fight.round(bar >> 1).pattern[step] : '.';
+      if (kind !== '.') { play[kind](t); queue.push({ t, kind }); }
+    }
+  }, 25);
+
+  // ---- drawing ---------------------------------------------------------------------------
+  const canvas = $('#stage'), g = canvas.getContext('2d');
+  let lastFrame = performance.now(), W = 0, H = 0;
+  const text = (s, x, y, size, color = INK, align = 'center', weight = 900) => {
+    g.font = `${weight} ${size}px system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
+    g.fillStyle = color; g.fillText(s, x, y);
+  };
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const now = performance.now(), dt = Math.min(50, now - lastFrame);
+    lastFrame = now;
+    if (mode === 'fight') fight.tick(now);
+    if (mode === 'warmup' && now > warm.beats.at(-1) + warm.beat) endWarmup();
+    while (queue.length && queue[0].t <= now) { foe.punch(queue.shift().kind, now); if (now - lastSwing > 200) me.act('block', now); }
+
+    const r = devicePixelRatio;
+    W = innerWidth; H = innerHeight;
+    if (canvas.width !== Math.round(W * r) || canvas.height !== Math.round(H * r)) {
+      canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+    }
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, W, H);
+
+    const base = mode === 'warmup' ? warm : fight ?? { start: 0, beat: 750 };
+    const beatPos = ((now - base.start) / base.beat % 1 + 1) % 1;
+    const bounce = calm ? 0 : Math.exp(-beatPos * 4);
+    if (now > freeze) { me.update(now, dt, bounce); foe.update(now, dt, bounce); }
+    shake *= Math.exp(-dt * 0.015);
+
+    const ground = H * 0.7, scale = Math.min(H * 0.48 / 220, W / 420);
+    g.save();
+    g.translate(Math.sin(now * 0.09) * shake, Math.cos(now * 0.07) * shake);
+    g.fillStyle = GROUND; g.fillRect(-20, ground - 6, W + 40, H);
+    const gap = 74 * scale;
+    foe.draw(g, W / 2 + gap, ground, scale, -1);
+    me.draw(g, W / 2 - gap, ground, scale, 1);
+    bursts = bursts.filter(b => now - b.t < 180);
+    for (const b of bursts) {
+      const age = (now - b.t) / 180, size = (b.big ? 46 : 28) * scale * (0.6 + age * 0.6);
+      const x = W / 2 + b.side * gap * 0.75, y = ground - (b.high ? 160 : 112) * scale;
+      g.fillStyle = CREAM; g.globalAlpha = 1 - age; g.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2, d = i % 2 ? size * 0.45 : size;
+        g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      }
+      g.fill(); g.globalAlpha = 1;
+    }
+    g.restore();
+
+    if (mode === 'warmup') drawWarmup(now);
+    if (mode === 'fight' || mode === 'ending') drawFight(now);
+  }
+
+  function health(x, w, hp, name, color, fromRight) {
+    g.fillStyle = CREAM; g.fillRect(x, 20, w, 22);
+    const full = w * hp / 100;
+    g.fillStyle = color; g.fillRect(fromRight ? x + w - full : x, 20, full, 22);
+    text(name, fromRight ? x + w : x, 60, 18, INK, fromRight ? 'right' : 'left', 700);
+  }
+
+  function drawFight(now) {
+    const w = Math.min(W / 2 - 40, 460);
+    health(W / 2 - 16 - w, w, fight.playerHp, 'אני', INK, true);
+    health(W / 2 + 16, w, fight.opponentHp, `${fight.opponent.name} · ${Math.round(60000 / fight.beat)} BPM`, RED, false);
+    if (mode === 'ending') return;
+    const { k, phase, pos } = fight.at(now);
+    const count = 4 - Math.floor((fight.start - now) / fight.beat);
+    text(phase === 'count' ? (count > 0 ? String(count) : '') : phase === 'call' ? 'להקשיב' : 'עכשיו להכות!',
+      W / 2, 104, 34, phase === 'answer' ? RED : INK);
+    if (note && now < note.until) text(note.text, W / 2, 152, 28);
+    track(now, k, phase, pos);
+  }
+
+  // The bar as eight slots, left to right like written music.
+  function track(now, k, phase, pos) {
+    const w = Math.min(W - 48, 760), x0 = (W - w) / 2, y = H * 0.85, slot = w / 8;
+    const x = step => x0 + (step + 0.5) * slot;
+    g.fillStyle = INK; g.beginPath(); g.roundRect(x0, y - 40, w, 80, 12); g.fill();
+    for (let s = 0; s < 8; s++) {
+      g.fillStyle = s % 2 ? '#5c524a' : '#a89a8c';
+      g.beginPath(); g.arc(x(s), y, s % 2 ? 3 : 5, 0, 7); g.fill();
+    }
+    if (phase === 'count') return;
+    const round = fight.round(k), eighth = fight.beat / 2;
+    for (const n of round.notes) {
+      const heard = phase === 'call' && pos * 8 >= n.step - 0.02;
+      const shown = phase === 'answer' && (fight.help === HELP.full || n.grade);
+      if (heard || shown) shape(n.kind, x(n.step), y, 19, n.grade === 'miss' ? '#5c524a' : phase === 'call' ? RED : CREAM, phase === 'answer' && !(n.off !== null));
+    }
+    // Where the hit really landed, compared to the note: left = early, right = late.
+    if (phase === 'answer') for (const m of marks) if (m.round === k) {
+      g.fillStyle = m.grade === 'perfect' ? '#f0b429' : '#ff8a5c';
+      g.fillRect(x(m.step) + m.off / eighth * slot - 2, y - 34, 4, 68);
+    }
+    if (phase === 'call' || fight.help > HELP.heart) {
+      g.fillStyle = CREAM; g.fillRect(Math.min(x0 + w - 3, x0 + (pos * 8 + 0.5) * slot), y - 40, 3, 80);
+    }
+  }
+  // Boom is a circle, paf is a diamond.
+  function shape(kind, x, y, size, color, hollow) {
+    g.beginPath();
+    if (kind === 'b') g.arc(x, y, size, 0, 7);
+    else { g.moveTo(x, y - size * 1.25); g.lineTo(x + size * 1.25, y); g.lineTo(x, y + size * 1.25); g.lineTo(x - size * 1.25, y); g.closePath(); }
+    if (hollow) { g.strokeStyle = color; g.lineWidth = 4; g.stroke(); } else { g.fillStyle = color; g.fill(); }
+  }
+
+  function drawWarmup(now) {
+    const i = Math.floor((now - warm.start) / warm.beat);
+    text('חימום', W / 2, 60, 40);
+    text(i < 0 ? 'להקשיב לתקתוק' : 'מכה אחת על כל תקתוק', W / 2, 108, 26, INK, 'center', 700);
+    const w = Math.min(W - 60, 520);
+    for (let b = 0; b < 8; b++) {
+      g.beginPath(); g.arc(W / 2 - w / 2 + (b + 0.5) * w / 8, H * 0.85, b === i ? 20 : 12, 0, 7);
+      g.fillStyle = b <= i ? INK : CREAM; g.fill();
+    }
+  }
+  frame();
+
+  // ---- ?debug: live numbers and tuning ---------------------------------------------------
+  if (query.has('debug')) {
+    const box = document.createElement('details'); box.id = 'debug';
+    box.append(Object.assign(document.createElement('summary'), { textContent: 'debug' }));
+    const live = document.createElement('pre'); box.append(live);
+    const knobs = [[rules, 'perfect', 5, 10, 200], [rules, 'good', 10, 30, 250], [rules, 'tempo', 0.05, 0.4, 2],
+      [rules, 'damage', 1, 1, 50], [rules, 'penalty', 1, 1, 50], [rules, 'counter', 1, 1, 30],
+      [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]];
+    for (const [target, key, step, lo, hi] of knobs) {
+      const row = document.createElement('div'), label = document.createElement('span');
+      const show = () => { label.textContent = `${key} ${+target[key].toFixed(2)}`; };
+      row.append(label);
+      for (const d of [-1, 1]) {
+        const b = document.createElement('button');
+        b.textContent = d < 0 ? '−' : '+'; b.setAttribute('aria-label', `${key} ${d < 0 ? 'less' : 'more'}`);
+        b.onclick = () => {
+          target[key] = Math.min(hi, Math.max(lo, target[key] + d * step));
+          if (fight && target === rules) fight.rules = { ...rules };
+          const u = new URL(location.href); u.searchParams.set(key, +target[key].toFixed(2));
+          history.replaceState(null, '', u); show(); b.blur();
+        };
+        row.append(b);
+      }
+      show(); box.append(row);
+    }
+    const copy = document.createElement('button'); copy.textContent = 'Copy log';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(log.join('\n')); copy.textContent = 'Copied'; }
+      catch { copy.textContent = 'Blocked'; }
+      copy.blur();
+    };
+    box.append(copy); document.body.append(box);
+    setInterval(() => {
+      live.textContent = `micro:bit ${connected ? 'on' : 'off'}  offset ${JSON.stringify(offsets)}\nhelp ${fight?.help ?? '-'}  hp ${Math.round(fight?.playerHp ?? 0)} / ${Math.round(fight?.opponentHp ?? 0)}`;
+    }, 250);
+    window.punch = { get fight() { return fight; }, get warm() { return warm; }, get mode() { return mode; }, get me() { return me; }, get foe() { return foe; }, log };
+  }
+</script>
+</html>

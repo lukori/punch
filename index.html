@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punch: בדיקת מכות</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #16181d; color: #f1efe9; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 17px; margin: 0; }
+  p { margin: 4px 0; }
+  .soft { color: #b3b0a8; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin: 20px 0; }
+  .mode { background: #262a32; border-radius: 12px; padding: 16px; }
+  .pad { margin: 12px 0; height: 110px; border-radius: 8px; background: #16181d; display: grid; place-items: center; font-size: 40px; font-weight: 800; color: #6f6c66; }
+  .pad.on { color: #16181d; }
+  #tilt .pad.on { background: #f2b92d; }
+  #body .pad.on { background: #6cc5e8; }
+  .count { font-size: 28px; font-weight: 700; }
+  .count, .gap, output, canvas { font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .row span { flex: 1; }
+  output { min-width: 48px; text-align: center; }
+  button { font: inherit; color: inherit; background: #3a404c; border: 0; border-radius: 8px; min-height: 40px; min-width: 40px; padding: 4px 14px; cursor: pointer; }
+  button:hover { background: #4a5160; }
+  button:focus-visible { outline: 2px solid #f1efe9; outline-offset: 2px; }
+  button[aria-pressed=true] { background: #f1efe9; color: #16181d; }
+  canvas { width: 100%; height: 180px; display: block; background: #0f1115; border-radius: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+</style>
+<main>
+  <h1>Punch: בדיקת מכות</h1>
+  <p id="link" class="soft" role="status">מתחבר…</p>
+  <div class="modes">
+    <section class="mode" id="tilt">
+      <h2>חיישן טילט לבד</h2>
+      <div class="pad">–</div>
+      <p><span class="count">0</span> מכות</p>
+      <p class="gap soft">מרווח: –</p>
+      <div class="row"><span>תזוזות כדור למכה</span><button data-p="tiltEdges" data-d="-1" aria-label="פחות">−</button><output data-v="tiltEdges"></output><button data-p="tiltEdges" data-d="1" aria-label="יותר">+</button></div>
+      <div class="row"><span>שקט לפני מכה חדשה (ms)</span><button data-p="tiltQuiet" data-d="-20" aria-label="פחות">−</button><output data-v="tiltQuiet"></output><button data-p="tiltQuiet" data-d="20" aria-label="יותר">+</button></div>
+    </section>
+    <section class="mode" id="body">
+      <h2>מיקרוביט לבד</h2>
+      <div class="pad">–</div>
+      <p><span class="count">0</span> מכות</p>
+      <p class="gap soft">מרווח: –</p>
+      <div class="row"><span>עוצמה נדרשת למכה</span><button data-p="bodyPower" data-d="-100" aria-label="פחות">−</button><output data-v="bodyPower"></output><button data-p="bodyPower" data-d="100" aria-label="יותר">+</button></div>
+      <div class="row"><span>התעלמות אחרי מכה (ms)</span><button data-p="bodyLock" data-d="-20" aria-label="פחות">−</button><output data-v="bodyLock"></output><button data-p="bodyLock" data-d="20" aria-label="יותר">+</button></div>
+    </section>
+  </div>
+  <canvas id="scope" role="img" aria-label="שש השניות האחרונות: טלטול המיקרוביט, תזוזות הטילט והמכות שזוהו"></canvas>
+  <p class="soft">6 שניות אחרונות. צהוב: טילט. כחול: מיקרוביט. קו מקווקו: העוצמה הנדרשת. עיגול: מכה שזוהתה.</p>
+  <div class="bar">
+    <button id="reset">איפוס ספירה</button>
+    <button data-learn="right" aria-pressed="false">לימוד ימין</button>
+    <button data-learn="left" aria-pressed="false">לימוד שמאל</button>
+    <button id="copy">העתקת יומן</button>
+  </div>
+  <p id="note" class="soft">לימוד צד: ללחוץ, לתת 5 מכות מהצד הזה, וללחוץ שוב לסיום.</p>
+</main>
+<script type="module">
+  import { HitDetector, DEFAULTS } from '/hits.mjs';
+  const $ = s => document.querySelector(s);
+  const LIMITS = { tiltEdges: [1, 10], tiltQuiet: [40, 1000], bodyPower: [100, 8000], bodyLock: [40, 1000] };
+  const SIDES = { left: 'שמאל', right: 'ימין' };
+  const SPAN = 6000;
+  const url = new URL(location.href);
+  const params = {};
+  for (const k in DEFAULTS) {
+    const v = Number(url.searchParams.get(k));
+    if (v) params[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v));
+  }
+
+  let trace = [], log = [], alive = 0;
+  const stats = { tilt: { n: 0, last: null }, body: { n: 0, last: null } };
+
+  function onHit(h) {
+    const card = $('#' + h.src), pad = card.querySelector('.pad'), s = stats[h.src];
+    const gap = s.last !== null && h.ms > s.last ? h.ms - s.last : null;
+    s.n++; s.last = h.ms;
+    pad.textContent = h.side ? SIDES[h.side] : 'מכה';
+    pad.classList.add('on');
+    clearTimeout(pad.timer);
+    pad.timer = setTimeout(() => pad.classList.remove('on'), 120);
+    card.querySelector('.count').textContent = s.n;
+    card.querySelector('.gap').textContent = 'מרווח: ' + (gap ? gap + ' ms (' + Math.round(60000 / gap) + ' BPM)' : '–');
+    trace.push({ kind: 'hit', ...h });
+    record(`HIT ${h.src} ${h.side ?? '-'}`, h.ms);
+    // The game listens for this: addEventListener('punch-hit', e => e.detail)
+    dispatchEvent(new CustomEvent('punch-hit', { detail: h }));
+  }
+  function onRaw(r) {
+    trace.push({ kind: 'raw', ...r });
+    if (r.src === 'tilt') record(`tilt ${r.pin} edges=${r.edges}`, r.ms);
+    else if (r.power > 150) record(`body power=${Math.round(r.power)}`, r.ms);
+  }
+  function record(text, ms) {
+    log.push(ms + ' ' + text);
+    if (log.length > 4000) log.shift();
+  }
+
+  const detector = new HitDetector(params, onHit, onRaw);
+  try { Object.assign(detector.learned, JSON.parse(localStorage.getItem('punch-sides'))); } catch {}
+
+  const events = new EventSource('/events');
+  events.onmessage = e => {
+    if (e.data === '!off') { alive = 0; return; }
+    alive = performance.now();
+    if (/^A,(\d+)/.test(e.data) && Number(RegExp.$1) < detector.lastMs - 1000) trace = [];
+    detector.line(e.data, alive);
+  };
+  let served = true;
+  events.onopen = () => { served = true; };
+  events.onerror = () => { served = false; };
+  setInterval(() => {
+    $('#link').textContent = !served ? 'השרת לא פועל. להפעלה: python3 server.py'
+      : performance.now() - alive < 1500 && alive ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר';
+  }, 300);
+
+  function showParams() {
+    for (const o of document.querySelectorAll('[data-v]')) o.textContent = detector.params[o.dataset.v];
+  }
+  for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => {
+    const k = b.dataset.p, [lo, hi] = LIMITS[k];
+    detector.params[k] = Math.min(hi, Math.max(lo, detector.params[k] + Number(b.dataset.d)));
+    url.searchParams.set(k, detector.params[k]);
+    history.replaceState(null, '', url);
+    showParams();
+  };
+  showParams();
+
+  const learnButtons = [...document.querySelectorAll('[data-learn]')];
+  for (const b of learnButtons) b.onclick = () => {
+    const side = b.dataset.learn;
+    if (detector.learning === side) {
+      detector.stopLearning();
+      localStorage.setItem('punch-sides', JSON.stringify(detector.learned));
+      const l = detector.learned[side];
+      $('#note').textContent = `נלמד ${SIDES[side]}: ${l.pins.length} מכות בטילט, ${l.jolts.length} במיקרוביט.`;
+    } else {
+      detector.learn(side);
+      $('#note').textContent = `עכשיו 5 מכות מצד ${SIDES[side]}, ואז ללחוץ שוב לסיום.`;
+    }
+    for (const x of learnButtons) x.setAttribute('aria-pressed', detector.learning === x.dataset.learn);
+  };
+  $('#reset').onclick = () => {
+    for (const src in stats) {
+      stats[src] = { n: 0, last: null };
+      $(`#${src} .count`).textContent = 0;
+      $(`#${src} .gap`).textContent = 'מרווח: –';
+    }
+    log = [];
+  };
+  $('#copy').onclick = async () => {
+    const text = JSON.stringify(detector.params) + '\n' + log.join('\n');
+    try { await navigator.clipboard.writeText(text); $('#note').textContent = 'היומן הועתק.'; }
+    catch { $('#note').textContent = 'הדפדפן חסם את ההעתקה.'; }
+  };
+
+  const canvas = $('#scope'), g = canvas.getContext('2d');
+  function draw() {
+    requestAnimationFrame(draw);
+    const w = canvas.clientWidth, h = canvas.clientHeight, r = devicePixelRatio;
+    if (canvas.width !== Math.round(w * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const end = detector.lastMs;
+    trace = trace.filter(t => t.ms > end - SPAN);
+    const x = t => w - (end - t.ms) / SPAN * w;
+    const limit = detector.params.bodyPower;
+    const top = Math.max(limit * 2, ...trace.filter(t => t.power).map(t => t.power));
+    const y = p => h - 6 - p / top * (h - 70);
+    g.strokeStyle = '#8f8c85'; g.setLineDash([5, 5]);
+    g.beginPath(); g.moveTo(0, y(limit)); g.lineTo(w, y(limit)); g.stroke();
+    g.setLineDash([]); g.strokeStyle = '#6cc5e8'; g.lineWidth = 1.5; g.beginPath();
+    for (const t of trace) if (t.kind === 'raw' && t.src === 'body') g.lineTo(x(t), y(t.power));
+    g.stroke();
+    for (const t of trace) {
+      if (t.kind === 'raw' && t.src === 'tilt') { g.fillStyle = '#f2b92d'; g.fillRect(x(t) - 1, 12, 2, 12); }
+      if (t.kind === 'hit') {
+        g.fillStyle = t.src === 'tilt' ? '#f2b92d' : '#6cc5e8';
+        g.beginPath(); g.arc(x(t), t.src === 'tilt' ? 18 : 42, 6, 0, 7); g.fill();
+      }
+    }
+  }
+  draw();
+</script>
+</html>
