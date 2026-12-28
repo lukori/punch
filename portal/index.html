@@ -55,7 +55,7 @@
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
   const tuning = take({ ...TUNING, duoBars: 8 });
-  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16, apart: 78, minor: .6 });
+  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16, flow: 14, drop: 1, line: 0, apart: 78, minor: .6 });
   const music = take({ channelEvery: 20, volume: .9 });     // seconds of play before each new channel
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = new World($('#space'), look);
@@ -160,7 +160,7 @@
     }
   }, 25);
 
-  // ---- the rhythm at the side: ink drops slide down a thread and fill a ring on the beat ----
+  // ---- on top of the picture: the streak, the count after a pause, and the old line if asked for ----
   function hudFrame(now) {
     const k = Math.min(2, devicePixelRatio), w = innerWidth, h = innerHeight;
     if (hud.width !== Math.round(w * k) || hud.height !== Math.round(h * k)) { hud.width = Math.round(w * k); hud.height = Math.round(h * k); }
@@ -200,9 +200,12 @@
       if (bad) { const s = 13 * size; g.lineWidth = 6; g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke(); }
       g.globalAlpha = 1;
     };
-    const x = w / 2, two = trip instanceof Duo, apart = Math.min(look.apart, w * .16);
+    const x = w / 2, two = trip instanceof Duo;
+    if (look.line) {              // the old line down the middle, only with ?line=1
+    const apart = Math.min(look.apart, w * .16);
     if (two) { line(x + apart, all.filter(n => n.hand === 'right'), .68, flash.right, wrong.right); line(x - apart, all.filter(n => n.hand === 'left'), 1, flash.left, wrong.left); }
     else line(x, all, 1, flash.left, wrong.left);
+    }
     g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 7; g.strokeStyle = paper; g.strokeText(trip.streak, x, h - 34); g.fillStyle = ink; g.fillText(trip.streak, x, h - 34);
     const left = Math.ceil((resumeAt - now) / trip.beat);       // counting back in after a pause
@@ -215,8 +218,8 @@
     const now = performance.now(), still = pausedAt !== null, dt = still ? 0 : Math.min(100, now - last); last = now;
     if (world.seen !== innerWidth + 'x' + innerHeight) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight; }
     if (!still) trip?.tick(now);
-    const next = trip?.upcoming().find(n => !trip.notes.some(o => o.grade === 'hit' && Math.abs(o.t - n.t) < 5))?.t;     // a hole opened by one hand is not waiting any more
-    world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm);
+    const coming = trip?.upcoming().filter(n => !trip.notes.some(o => o.grade === 'hit' && Math.abs(o.t - n.t) < 5)) ?? [], next = coming[0]?.t;     // a hole opened by one hand is not waiting any more
+    world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm, coming.map(n => ({ t: n.t - away, vein: n.hand === 'right' ? 1 : 0 })));
     hudFrame(now);
   }
   frame();
@@ -225,7 +228,7 @@
   if (query.has('debug')) {
     const box = document.createElement('details'); box.id = 'debug'; box.append(Object.assign(document.createElement('summary'), { textContent: 'debug' }));
     const live = document.createElement('pre'); box.append(live);
-    for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200], [tuning, 'duoBars', 4, 4, 32], [look, 'apart', 10, 30, 300], [look, 'minor', .1, .1, 1],
+    for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200], [tuning, 'duoBars', 4, 4, 32], [look, 'flow', 1, 5, 30], [look, 'drop', .1, .4, 3],
       [look, 'back', 1, 6, 30], [look, 'far', 4, 14, 90], [look, 'swing', 10, 10, 170],
       [look, 'diveEvery', 1, 1, 16], [look, 'spacing', 4, 30, 120], [look, 'softness', 20, 30, 400], [look, 'boil', 1, 2, 30], [look, 'fringe', 0.2, 0.1, 4], [look, 'flipEvery', 4, 4, 200], [music, 'channelEvery', 5, 5, 120], [music, 'volume', .1, .1, 1.5]]) {
       const row = document.createElement('div'), label = document.createElement('span'); row.append(label);

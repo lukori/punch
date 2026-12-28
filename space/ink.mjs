@@ -1,4 +1,5 @@
 // The ink universe. Same interface as world.mjs (the pixel version): reset, jump, stumble, resize, frame.
+// frame also takes the coming notes and shows them as drops of ink on the veins.
 // The scene is first drawn as data (red = tone, green = which surface), then a last pass turns it into
 // brush strokes: dry-brush shading, a wobbling contour, a loose second line, and a thin red/cyan fringe.
 import * as THREE from '../vendor/three.module.js';
@@ -129,6 +130,11 @@ function holeShapes() {
   return shapes;
 }
 
+// The two veins between holes: how far they hang down and to the side, thickness, waviness.
+const VEINS = [[-13, 7, 1.5, 1.6], [-7, -12, 0.5, 2.6]];
+// A drop on a vein: round in the middle, drawn out along it. Local z is the way of the vein.
+const DROP = new THREE.LatheGeometry(Array.from({ length: 33 }, (_, i) => { const z = (i / 32 - 0.5) * 9; return new THREE.Vector2(Math.max(0.02, Math.sqrt(Math.max(0, 1 - (z / 1.6) ** 2)) * 1.45, 0.95 * Math.exp(-((z / 2.1) ** 2))), z); }), 20).rotateX(Math.PI / 2);
+
 // ---- the ship: a long-nosed fighter with swept wings, twin engines and wingtip guns -------
 function buildShip() {
   const ship = new THREE.Group(), hull = solid(1, 0.16, 1, 1), smoothHull = solid(1, 0.3, 0, 1), grey = solid(0.62, 0.24, 1, 1), dark = solid(0.12, 0.72, 0, 1);
@@ -190,6 +196,7 @@ export class World {
     Object.assign(this, buildShip()); this.ship.scale.setScalar(1.25); this.scene.add(this.ship);
     this.approach = new THREE.Mesh(stroke(u => V(Math.cos(u * 6.283), Math.sin(u * 6.283), 0), u => 0.018 + 0.026 * Math.abs(Math.sin(u * 3.14 + 0.6)), 80, 4), brush);
     this.scene.add(this.approach);
+    this.drops = Array.from({ length: 24 }, () => { const d = new THREE.Mesh(DROP, solid(0, 0.9, 0, 1)); d.visible = false; this.scene.add(d); return d; });
     this.makeStars();
     this.rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), solid(1, 0.2, 1), 46);
     this.rocks.frustumCulled = false; this.scene.add(this.rocks);
@@ -219,7 +226,7 @@ export class World {
   reset() {
     for (const h of this.holes ?? []) if (!h.gone) this.drop(h);
     this.holes = []; this.heading = { yaw: 0, pitch: 0 };
-    this.progress = 0.4; this.leg = null; this.invert = 0; this.flip = false;
+    this.progress = 0.4; this.leg = this.flow = null; this.invert = 0; this.flip = false;
     this.bump = this.speed = this.burst = this.idle = this.idleTurn = 0;
     this.lookAt = null; this.shown = V(); this.view = null; this.pace = 0.4;
     this.dives = [0, 1]; this.arcs = [this.newArc()];
@@ -264,13 +271,46 @@ export class World {
       h.planetSize = r; this.scene.add(h.planet);
     }
   }
+  // A point on one of the two veins that leave hole i, u = 0..1 on the way to the next hole.
+  vein(k, i, u) {
+    const a = this.holes[i], [down, out, , wave] = VEINS[k], bow = Math.sin(u * Math.PI), side = V().crossVectors(a.dir, UP).normalize();
+    return this.path(i + clamp(u, 0, 0.9999)).addScaledVector(UP, bow * down + Math.sin(u * 11 + i) * wave * bow * 0.5)
+      .addScaledVector(side, bow * out * a.spin + Math.sin(u * 8 + i * 2) * wave * bow);
+  }
+  // How far before the middle of hole n vein k enters its ball.
+  rim(k, n) {
+    const h = this.holes[n]; h.rims ??= [];
+    if (h.rims[k] === undefined) {
+      let lo = 0.5, hi = 1;
+      for (let j = 0; j < 14; j++) { const u = (lo + hi) / 2; if (this.vein(k, n - 1, u).distanceTo(h.at) > HOLE) lo = u; else hi = u; }
+      h.rims[k] = (1 - hi) * h.length;
+    }
+    return h.rims[k];
+  }
+  // The rhythm: every coming hit is a drop of ink running along a vein, swallowed by the next hole exactly on its moment.
+  // notes: [{ t, vein }], vein 0 = the thick one, 1 = the thin one.
+  flowDrops(now, beat, notes) {
+    const f = this.flow, w = f ? 1 - Math.pow(1 - clamp((now - f.t0) / f.length), 3) : 1;
+    // After a hit the drops that are still on their way rush through the hole together with the ship.
+    const n0 = f ? f.to : Math.floor(this.progress) + 1, mouth = k => { const end = this.holes[n0].sum - this.rim(k, n0);
+      return w < 1 && f.from > 0 ? end + (this.holes[f.from].sum - this.rim(k, f.from) - end) * (1 - w) : end; };
+    const mouths = [mouth(0), mouth(1)];
+    this.drops.forEach((d, n) => {
+      const note = notes[n], wait = note ? (note.t - now) / beat : 99, at = note ? mouths[note.vein] - wait * this.look.flow : 0;
+      d.visible = wait < 4 && wait > -0.3 && at > 0;
+      if (!d.visible) return;
+      let i = Math.min(this.holes.length - 2, Math.floor(this.progress) + 2);
+      while (i > 0 && this.holes[i].sum > at) i--;
+      const u = (at - this.holes[i].sum) / this.holes[i + 1].length;
+      d.position.copy(this.vein(note.vein, i, u)); d.lookAt(this.vein(note.vein, i, u + 0.02));
+      const size = (note.vein ? 0.62 : 1) * this.look.drop * step(4, 3.4, wait);
+      d.scale.set(size, size, size);
+    });
+  }
   // Ink veins from hole to hole: thick where they leave the ball, a hair in the middle.
   addVeins(a, b) {
-    const i = a.index, side = V().crossVectors(a.dir, UP).normalize();
-    for (const [down, out, thick, wave] of [[-13, 7 * a.spin, 1.5, 1.6], [-7, -12 * a.spin, 0.5, 2.6]]) {
-      const curve = u => this.path(i + clamp(u, 0, 0.9999)).addScaledVector(UP, Math.sin(u * Math.PI) * down + Math.sin(u * 11 + i) * wave * Math.sin(u * Math.PI) * 0.5)
-        .addScaledVector(side, Math.sin(u * Math.PI) * out + Math.sin(u * 8 + i * 2) * wave * Math.sin(u * Math.PI));
-      const m = new THREE.Mesh(stroke(curve, u => 0.09 + thick * Math.pow(Math.abs(2 * u - 1), 3.2), 60), brush);
+    for (const [k, [, , thick]] of VEINS.entries()) {
+      const m = new THREE.Mesh(stroke(u => this.vein(k, a.index, u), u => 0.09 + thick * Math.pow(Math.abs(2 * u - 1), 3.2), 60), brush);
       this.scene.add(m); b.veins.push(m);
     }
   }
@@ -325,6 +365,7 @@ export class World {
     if (gaps[0] >= 1.5 && !['loop', 'spiral'].includes(h.stunt)) h.stunt = Math.random() < 0.5 ? 'loop' : 'spiral';
     if (gaps[0] < 1.5 && ['loop', 'spiral'].includes(h.stunt)) h.stunt = null;
     this.leg = { from: this.progress, to: hole + 0.86, t0: now, t1: Math.max(now + 150, until) };
+    this.flow = { from: hole, to: hole + 1, t0: now, length: clamp((until - now) * 0.7, 120, 420) };
     this.burst = 1; this.burstAt = h.at;
     if (flip) this.flip = true;            // happens in the next dive, where the screen is all black
   }
@@ -340,7 +381,7 @@ export class World {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
-  frame(now, dt, nextNote, beat, calm) {
+  frame(now, dt, nextNote, beat, calm, notes = []) {
     let waiting = 0;
     if (this.leg) {
       const u = (now - this.leg.t0) / (this.leg.t1 - this.leg.t0);
@@ -406,6 +447,7 @@ export class World {
     });
     this.rocks.instanceMatrix.needsUpdate = true;
 
+    this.flowDrops(now, beat, notes);
     // A ring closes on the hole and touches its edge exactly on the note, from every angle.
     const wait = nextNote === null ? 0 : Math.max(0, nextNote - now) / beat;
     this.approach.visible = nextNote !== null && wait < 1.2;
