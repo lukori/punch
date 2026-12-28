@@ -42,6 +42,7 @@ function hiss(at, frequency, length, peak, type = 'bandpass') {
   s.start(at, Math.random() * 0.5, length);
 }
 
+export const audio = () => ctx;
 export { tone, hiss, when };
 
 export const play = {

@@ -53,6 +53,9 @@ After 16 in a row the sound and dots drop out for every second bar, and hits the
 `/fight?debug` tuning: good 200 ms, light 0.6 / heavy 1.6 / finisher 3.6 (damage out of 100), hurt 7, soloAfter 16,
 tempo 1, boil 10, fringe 0.7.
 
+Sound: `fight/impact.mjs` builds every blow from layers (crack, slap, body, sub, old-arcade grit, tail), three takes of each,
+computed once while the menu shows. Nothing is a recording. `volume` 0.9. The old simple blows are still in `sound.mjs` (2D game).
+
 # Portals (second game, experiment)
 
 http://localhost:8765/space - a black-and-white flight between black holes, on the same controller.
@@ -66,6 +69,10 @@ inverts, and after 16 the metronome fades out. Better playing brings new rhythms
 Two looks: `/space` is the ink version (`space/ink.mjs`): brush strokes redrawn 9 times a second, holes that are
 real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that swings around between dives.
 `/space-pixel` is the first pixel version (`space/world.mjs`, `space/pixel.html`), kept as it was.
+
+Music: `space/score.mjs`, an original piece in A minor played live on the game's beat. Five channels: bass (plays exactly the
+rhythm to hit), drums, arpeggio, strings, melody. A new one joins every `channelEvery` 20 s of play (pauses do not count), at the
+start of a bar. A hit plays a bell in the harmony of that bar. The ticking stops once the drums play. `volume` 0.9.
 
 `/space?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, back 13 / far 40 (camera distance behind / from the side),
 swing 95 (degrees around the ship), diveEvery 6 (holes between flying straight through one), spacing 56, softness 130 ms,

@@ -43,12 +43,13 @@
   import { Stage } from '/fight/stage.mjs';
   import { HELP, measureOffset } from '/rhythm.mjs';
   import { microbit, keyboard } from '/input.mjs';
-  import { startSound, play, tone, hiss, when } from '/sound.mjs';
+  import { startSound as wake, play, when, audio } from '/sound.mjs';
+  import { prepare, connect, sound } from '/fight/impact.mjs';
 
   const $ = s => document.querySelector(s), INK = '#0a0a0a', PAPER = '#f0eee9', RED = '#db2117';
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
-  const rules = take({ ...RULES }), look = take({ boil: 10, fringe: .7, tempo: 1, angle: 1, swing: 190, shotBeats: 8 });
+  const rules = take({ ...RULES }), look = take({ boil: 10, fringe: .7, tempo: 1, volume: .9, angle: 1, swing: 190, shotBeats: 8 });
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = new Stage($('#stage'), look, calm);
   const hud = $('#hud'), g = hud.getContext('2d');
@@ -78,23 +79,17 @@
     const now = performance.now();
     lastSrc = h.src;
     if (mode === 'after') { if (now > ready) start(wish); return; }
-    if (mode === 'warmup') { warm.hits.push(h); stage.whiff(); thump('light'); return; }
+    if (mode === 'warmup') { warm.hits.push(h); stage.whiff(); sound('jab', { pan: .15 }); return; }
     if ((mode === 'fight' || mode === 'lesson') && h.t - offsetOf(h.src) < resumeAt - rules.good) return;   // still counting in
     if (mode === 'fight') { log.push(`HIT ${h.src} ${Math.round(h.t - bout.start)}`); bout.hit(h.t - offsetOf(h.src)); return; }
     if (mode !== 'lesson') return;
     log.push(`HIT ${h.src} ${Math.round(h.t - lesson.start)}`);
     landed = false; lesson.hit(h.t - offsetOf(h.src));
-    if (!landed && now - lastSwing > 200) { lastSwing = now; stage.whiff(); play.whiff(); }
+    if (!landed && now - lastSwing > 200) { lastSwing = now; stage.whiff(); sound('whoosh'); }
   }
 
-  // ---- sounds of the blows ------------------------------------------------------------------
-  function thump(power) {
-    play.punch(); const a = when(0);
-    if (power !== 'light') { tone(a, 90, 30, .5, .9); hiss(a, 2400, .16, .6); }
-    if (power === 'finisher') { tone(a, 420, 60, .7, .35, 'sawtooth'); hiss(a + .05, 500, .9, .5, 'lowpass'); }
-  }
-  const clang = () => { const a = when(0); tone(a, 880, 840, .35, .25, 'triangle'); tone(a, 1330, 1290, .25, .15, 'triangle'); hiss(a, 3000, .06, .5); };
-  const gather = () => { const a = when(0); tone(a, 70, 170, .55, .35, 'sawtooth'); };
+  prepare();
+  async function startSound() { await wake(); connect(audio(), look.volume); }
 
   // ---- flow ---------------------------------------------------------------------------------
   function panel(title, text, go, next, other) {
@@ -166,7 +161,7 @@
   function onLesson(e) {
     const now = performance.now();
     if (e.type === 'hit') {
-      landed = true; lastSwing = flash = now; stage.strike('me', 'light'); thump('light');
+      landed = true; lastSwing = flash = now; stage.strike('me', 'light'); sound(stage.move, { pan: .2 });
       say(e.grade === 'perfect' ? 'בול!' : e.off < 0 ? 'מוקדם' : 'מאוחר', 450);
       log.push(`  note ${e.note.step} off=${Math.round(e.off)}`);
     } else if (e.type === 'extra') { wrong = now; say('כאן שקט', 500); log.push('  extra'); }
@@ -190,17 +185,18 @@
       drifts.push(e.off); if (drifts.length === 4) { absorb(lastSrc, drifts.reduce((a, b) => a + b) / 8); drifts = []; }
     }
     if (e.type === 'punch') {
-      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power, e.streak); thump(e.power);
+      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power, e.streak); sound(stage.move, { pan: .2 });
+      if (e.power === 'finisher') sound('fall', { at: when(now + 560), pan: .45, gain: .6 });       // the rival lands
       if (WORDS[e.streak]) say(WORDS[e.streak], 800);
       log.push(`  ${e.power} off=${Math.round(e.off)} streak=${e.streak}${e.solo ? ' solo' : ''}`);
-    } else if (e.type === 'block') { flash = now; stage.foe.stance = 'guard'; stage.clash(); clang(); say('חסימה! להמשיך', 700); log.push(`  block off=${Math.round(e.off)}`); }
-    else if (e.type === 'dodged') { stage.dodge(); play.whiff(); say('רק מכה אחת על כל פעימה', 900); log.push('  dodged'); }
-    else if (e.type === 'air') { wrong = now; stage.whiff(); play.whiff(); if (e.off !== undefined) say(e.off < 0 ? 'מוקדם' : 'מאוחר', 450); log.push(`  air off=${Math.round(e.off ?? 0)}`); }
-    else if (e.type === 'warn') { stage.foe.stance = 'crane'; gather(); say('הוא מתכונן!', 900, RED); log.push('  warn'); }
-    else if (e.type === 'hurt') { stage.foe.stance = 'crane'; stage.strike('foe', 'light'); play.hurt(); thump('light'); say('לחזור לקצב!', 600, RED); log.push('  hurt'); }
+    } else if (e.type === 'block') { flash = now; stage.foe.stance = 'guard'; stage.clash(); sound('block', { pan: -.1 }); say('חסימה! להמשיך', 700); log.push(`  block off=${Math.round(e.off)}`); }
+    else if (e.type === 'dodged') { stage.dodge(); sound('whoosh', { pan: .2 }); say('רק מכה אחת על כל פעימה', 900); log.push('  dodged'); }
+    else if (e.type === 'air') { wrong = now; stage.whiff(); sound('whoosh'); if (e.off !== undefined) say(e.off < 0 ? 'מוקדם' : 'מאוחר', 450); log.push(`  air off=${Math.round(e.off ?? 0)}`); }
+    else if (e.type === 'warn') { stage.foe.stance = 'crane'; sound('gather', { pan: .3 }); say('הוא מתכונן!', 900, RED); log.push('  warn'); }
+    else if (e.type === 'hurt') { stage.foe.stance = 'crane'; stage.strike('foe', 'light'); sound('hurt', { pan: -.15 }); say('לחזור לקצב!', 600, RED); log.push('  hurt'); }
     else if (e.type === 'over') {
       const win = e.result === 'win', name = bout.rival.name, last = level === RIVALS.length - 1, { best, alone } = bout;
-      $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); play.bell(); mode = 'ending'; note = null; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
+      $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); sound('fall', { at: when(now + 520), pan: win ? .4 : -.4 }); setTimeout(() => play.bell(), 700); mode = 'ending'; note = null; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
       if (win) level = last ? 0 : level + 1;
       const info = `הרצף הארוך: ${best} פעימות${alone ? `, מהן ${alone} בלי מטרונום` : ''}.`;
       setTimeout(() => {
@@ -228,7 +224,7 @@
       if (bar >= LESSON.length * 2) continue;
       const call = bar < 0 || bar % 2 === 0;
       if (s % 2 === 0 && (call || t < resumeAt - 5 || lesson.help > HELP.heart)) play.tick(t, s === 0);
-      if (bar >= 0 && call && t > resumeAt - 5 && lesson.round(bar >> 1).pattern[s] !== '.') { play.b(t); calls.push(t); }
+      if (bar >= 0 && call && t > resumeAt - 5 && lesson.round(bar >> 1).pattern[s] !== '.') { sound('cross', { at: when(t), pan: .35, gain: .8 }); calls.push(t); }
     }
   }, 25);
 
@@ -319,7 +315,7 @@
     const box = document.createElement('div'); box.id = 'debug'; box.style.display = 'block';
     const live = document.createElement('pre'); box.append(live);
     for (const [target, key, by, lo, hi] of [[rules, 'good', 10, 60, 280], [rules, 'light', .1, .1, 5], [rules, 'heavy', .2, .1, 10], [rules, 'finisher', .4, .1, 20], [rules, 'hurt', 1, 1, 40], [rules, 'soloAfter', 4, 4, 64],
-      [look, 'tempo', .05, .4, 2], [look, 'angle', .1, .1, 1.2], [look, 'swing', 30, 30, 900], [look, 'shotBeats', 4, 4, 32], [look, 'boil', 1, 2, 30], [look, 'fringe', .2, .1, 4], [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]]) {
+      [look, 'tempo', .05, .4, 2], [look, 'volume', .1, .1, 1.5], [look, 'angle', .1, .1, 1.2], [look, 'swing', 30, 30, 900], [look, 'shotBeats', 4, 4, 32], [look, 'boil', 1, 2, 30], [look, 'fringe', .2, .1, 4], [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]]) {
       const row = document.createElement('div'), label = document.createElement('span'), show = () => { label.textContent = `${key} ${+target[key].toFixed(2)}`; };
       row.append(label);
       for (const d of [-1, 1]) {
