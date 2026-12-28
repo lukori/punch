@@ -14,6 +14,9 @@
   p { margin: 0 0 14px; }
   button { font: inherit; background: #000; color: #fff; border: 4px solid #0a0a0a; border-radius: 200px 12px 180px 14px / 14px 180px 12px 200px; padding: 8px 30px; min-height: 44px; cursor: pointer; }
   button:hover, button:focus-visible { background: #fff; color: #000; outline: none; }
+  #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
+  #pause[hidden] { display: none; }
+  #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }
   #status { margin: 14px 0 0; font-size: 15px; }
   #debug { position: fixed; top: 10px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
   #debug div { display: flex; align-items: center; gap: 6px; }
@@ -23,10 +26,12 @@
 </style>
 <canvas id="space" role="img" aria-label="חללית טסה בין חורים שחורים"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
+<button id="pause" aria-label="הפסקה" hidden></button>
 <div id="panel"><div id="card">
-  <h1>Portals</h1>
-  <p>כשהטבעת נסגרת על החור, לתת מכה. כל מכה בקצב היא קפיצה.</p>
+  <h1 id="title">Portals</h1>
+  <p id="text">כשהטבעת נסגרת על החור, לתת מכה. כל מכה בקצב היא קפיצה.</p>
   <button id="go">להמריא</button>
+  <button id="fresh" hidden>מההתחלה</button>
   <p id="status" role="status"></p>
 </div></div>
 <script type="module">
@@ -44,6 +49,7 @@
   const world = new World($('#space'), look);
   const hud = $('#hud'), g = hud.getContext('2d');
 
+  let pausedAt = null, away = 0, resumeAt = 0;   // away = ms spent in pauses: the world's own clock stands still meanwhile
   let trip = null, step = 0, connected = false, drifts = [], log = [], flash = 0, wrong = 0;
   const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
   const offsetOf = src => offsets[src] ?? 0;
@@ -55,7 +61,7 @@
   keyboard(onHit);
 
   function onHit(h) {
-    if (!trip) return;
+    if (!trip || pausedAt !== null || h.t - offsetOf(h.src) < resumeAt - tuning.good) return;
     log.push(`HIT ${h.src} ${Math.round(h.t - trip.start)}`);
     const note = trip.hit(h.t - offsetOf(h.src));
     if (!note) return;
@@ -74,7 +80,7 @@
     if (e.type === 'jump') {
       const notes = trip.upcoming(), gaps = [e.beats];
       for (let i = 0; i + 1 < notes.length; i++) gaps.push((notes[i + 1].t - notes[i].t) / trip.beat);
-      world.jump(now, e.until, gaps, !calm && e.streak % look.flipEvery === 0);
+      world.jump(now - away, e.until - away, gaps, !calm && e.streak % look.flipEvery === 0);
       flash = now;
       const f = 110 * 2 ** (SCALE[(e.streak - 1) % SCALE.length] / 12), at = when(0);
       tone(at, f * 2, f * 2, 0.5, 0.22, 'triangle'); tone(at, f, f / 2, 0.35, 0.6);
@@ -92,20 +98,39 @@
     await startSound();
     world.reset(); log = []; drifts = [];
     trip = new Voyage(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
-    step = -8;
-    $('#panel').hidden = true; document.activeElement?.blur();
+    step = -8; pausedAt = null; resumeAt = 0;
+    $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
-  function land() { if (!trip) return; saveLog(); trip = null; $('#panel').hidden = false; $('#go').focus(); }
-  $('#go').onclick = launch;
-  addEventListener('keydown', e => { if (e.code === 'Escape') land(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) land(); });
+  function pause() {
+    if (!trip || pausedAt !== null) return;
+    pausedAt = performance.now(); saveLog();
+    $('#title').textContent = 'הפסקה'; $('#text').textContent = 'הטיסה תמשיך מאותו מקום, אחרי ספירה של 4.'; $('#go').textContent = 'להמשיך';
+    $('#fresh').hidden = false; $('#panel').hidden = false; $('#pause').hidden = true; $('#go').focus();
+  }
+  let waking = false;
+  async function resume() {
+    if (pausedAt === null || waking) return;
+    waking = true; await startSound(); waking = false;
+    if (pausedAt === null) return;
+    const now = performance.now(), back = Math.max(0, Math.ceil((pausedAt - trip.start) / trip.beat));
+    resumeAt = now + trip.beat * 4 + 300;
+    const old = trip.start + back * trip.beat, shift = resumeAt - old;
+    for (const n of trip.notes) { if (!n.grade && n.t < old - 5) n.grade = 'skip'; n.t += shift; }     // the pause itself is never a miss
+    trip.start += shift; trip.lastHit = -Infinity; step = (back - 4) * 2;
+    away += now - pausedAt; pausedAt = null; log.push('RESUME');
+    $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
+  }
+  $('#go').onclick = () => pausedAt === null ? launch() : resume();
+  $('#fresh').onclick = launch; $('#pause').onclick = pause;
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) pausedAt === null ? pause() : resume(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   setInterval(() => {
-    if (!trip) return;
+    if (!trip || pausedAt !== null) return;
     for (; ; step++) {
       const t = trip.start + step * trip.beat / 2;
       if (t > performance.now() + 160) break;
-      if (step % 2 === 0 && trip.metronome() > 0.3) play.tick(t, step % 8 === 0);
+      if (step % 2 === 0 && (t < resumeAt - 5 || trip.metronome() > 0.3)) play.tick(t, step % 8 === 0);
     }
   }, 25);
 
@@ -115,7 +140,7 @@
     if (hud.width !== Math.round(w * k) || hud.height !== Math.round(h * k)) { hud.width = Math.round(w * k); hud.height = Math.round(h * k); }
     for (const c of [hud, $('#space')]) { c.style.width = w + 'px'; c.style.height = h + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
-    if (!trip) return;
+    if (!trip || pausedAt !== null) return;
     const ink = world.invert ? '#f0eee9' : '#0a0a0a', paper = world.invert ? '#0a0a0a' : '#f0eee9';
     const drawing = Math.floor(now / 1000 * look.boil);
     const wob = n => Math.sin(n * 12.9898 + drawing * 78.233) * 43758.5453 % 1;     // new for every drawing
@@ -124,7 +149,7 @@
       for (let a = 0; a <= 14; a++) { const t = a / 14 * Math.PI * 2, q = r * (1 + wob(id + a % 14) * 0.09); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
       g.closePath();
     };
-    const x = 62, y = h - 96, perBeat = (h - 170) / 4;
+    const x = w / 2, y = h - 96, perBeat = (h - 170) / 4;
     const thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < y; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
     g.lineJoin = g.lineCap = 'round'; thread(paper, 9); thread(ink, 2.5);
     const first = Math.ceil((now - trip.start) / trip.beat);
@@ -146,15 +171,18 @@
     if (bad) { g.lineWidth = 6; g.beginPath(); g.moveTo(x - 13, y - 13); g.lineTo(x + 13, y + 13); g.moveTo(x + 13, y - 13); g.lineTo(x - 13, y + 13); g.stroke(); }
     g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 7; g.strokeStyle = paper; g.strokeText(trip.streak, x, h - 34); g.fillStyle = ink; g.fillText(trip.streak, x, h - 34);
+    const left = Math.ceil((resumeAt - now) / trip.beat);       // counting back in after a pause
+    if (left > 0) { g.font = '900 60px system-ui, sans-serif'; g.lineWidth = 13; g.strokeStyle = paper; const s = String(Math.max(1, 5 - left)); g.strokeText(s, x, 112); g.fillText(s, x, 112); }
   }
 
   let last = performance.now();
   function frame() {
     requestAnimationFrame(frame);
-    const now = performance.now(), dt = Math.min(100, now - last); last = now;
+    const now = performance.now(), still = pausedAt !== null, dt = still ? 0 : Math.min(100, now - last); last = now;
     if (world.seen !== innerWidth + 'x' + innerHeight) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight; }
-    trip?.tick(now);
-    world.frame(now, dt, trip?.upcoming()[0]?.t ?? null, trip?.beat ?? 700, calm);
+    if (!still) trip?.tick(now);
+    const next = trip?.upcoming()[0]?.t;
+    world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm);
     hudFrame(now);
   }
   frame();

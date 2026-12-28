@@ -41,6 +41,8 @@ After 16 in a row the sound and dots drop out for every second bar, and hits the
 
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
 - `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page
+- Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
+- The rhythm line stands in the middle of the screen in both games (it was at x = 62, on the left)
 - The ink shader is shared with Portals (`space/ink.mjs`)
 
 `/fight?debug` tuning: good 200 ms, light 0.6 / heavy 1.6 / finisher 3.6 (damage out of 100), hurt 7, soloAfter 16,

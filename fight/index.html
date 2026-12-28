@@ -16,6 +16,9 @@
   button:hover, button:focus-visible { background: #db2117; border-color: #db2117; color: #fff; outline: none; }
   button.quiet { background: none; color: inherit; border-color: transparent; padding: 6px 12px; text-decoration: underline; }
   button.quiet:hover, button.quiet:focus-visible { color: #db2117; background: none; border-color: currentColor; }
+  #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
+  #pause[hidden] { display: none; }
+  #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }
   #status { margin: 8px 0 0; font-size: 15px; }
   #debug { position: fixed; top: 110px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
   #debug div { display: flex; align-items: center; gap: 6px; }
@@ -25,6 +28,7 @@
 </style>
 <canvas id="stage" role="img" aria-label="שני לוחמים בזירה מצוירת בדיו"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
+<button id="pause" aria-label="הפסקה" hidden></button>
 <div id="panel"><div id="card">
   <h1 id="title">Punch</h1>
   <p id="text">קודם אימון קצר: היריב מראה, ואתם מחזירים. אחריו קרב על קצב קבוע של 4.</p>
@@ -51,6 +55,7 @@
 
   let mode = 'menu';            // menu | busy | warmup | lesson | fight | ending | after
   let level = 0, bout = null, lesson = null, warm = null, step = 0, ready = 0, wish = 'lesson', trained = false;
+  let resumeAt = 0, held = null;   // held = what was being played when the pause began
   let calls = [], note = null, flash = 0, wrong = 0, lastSwing = 0, landed = false, drifts = [], log = [], connected = false;
 
   // ---- timing correction, remembered per input and shared with the other games --------------
@@ -74,6 +79,7 @@
     lastSrc = h.src;
     if (mode === 'after') { if (now > ready) start(wish); return; }
     if (mode === 'warmup') { warm.hits.push(h); stage.whiff(); thump('light'); return; }
+    if ((mode === 'fight' || mode === 'lesson') && h.t - offsetOf(h.src) < resumeAt - rules.good) return;   // still counting in
     if (mode === 'fight') { log.push(`HIT ${h.src} ${Math.round(h.t - bout.start)}`); bout.hit(h.t - offsetOf(h.src)); return; }
     if (mode !== 'lesson') return;
     log.push(`HIT ${h.src} ${Math.round(h.t - lesson.start)}`);
@@ -95,11 +101,11 @@
     $('#title').textContent = title; $('#text').textContent = text; $('#go').textContent = go; wish = next;
     $('#go').onclick = () => start(next);
     $('#other').textContent = other === 'lesson' ? 'לאימון' : 'ישר לקרב'; $('#other').onclick = () => start(other);
-    $('#again').hidden = !calibrated(); $('#status').textContent = ''; $('#panel').hidden = false;
+    $('#again').hidden = !calibrated(); $('#status').textContent = ''; $('#panel').hidden = false; $('#pause').hidden = true;
   }
   function clear(rival) {
-    stage.reset(rival); stage.ending = null; calls = []; note = null; step = -8; drifts = [];
-    $('#panel').hidden = true; document.activeElement?.blur();
+    stage.reset(rival); stage.ending = null; calls = []; note = null; step = -8; drifts = []; held = null;
+    $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
   async function start(what) {
     if (mode === 'busy') return;
@@ -108,6 +114,7 @@
     if (!calibrated()) return warmup();
     clear(level);
     const bpm = RIVALS[level].bpm * look.tempo, at = performance.now() + 60000 / bpm * 4 + 500;
+    resumeAt = at;
     log.push(`${what.toUpperCase()} ${RIVALS[level].name} ${JSON.stringify(offsets)}`);
     if (what === 'lesson') { lesson = new Lesson(bpm, at, { onEvent: onLesson }); stage.foe.stance = 'bow'; stage.me.stance = 'bow'; }
     else { bout = new Bout({ ...RIVALS[level], bpm }, at, rules, onBout); stage.me.stance = stage.foe.stance = 'guard'; }
@@ -122,15 +129,38 @@
     const count = {}; for (const h of warm.hits) count[h.src] = (count[h.src] ?? 0) + 1;
     const src = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
     const off = src ? measureOffset(warm.hits.filter(h => h.src === src).map(h => h.t), warm.beats) : null;
-    mode = 'menu'; log.push(`WARMUP offset=${off} hits=${warm.hits.map(h => h.src[0] + Math.round(h.t - warm.start))}`); saveLog();
+    $('#pause').hidden = true; mode = 'menu'; log.push(`WARMUP offset=${off} hits=${warm.hits.map(h => h.src[0] + Math.round(h.t - warm.start))}`); saveLog();
     if (off === null) return panel('עוד פעם', warm.hits.length < 5 ? 'כמעט לא נקלטו מכות. לתת מכה אחת על כל תקתוק, קצת יותר חזק.' : 'המכות לא התיישבו על הקצב. לתת מכה אחת על כל תקתוק.', 'לנסות שוב', wish, wish === 'fight' ? 'lesson' : 'fight');
     lastSrc = src; offsets[src] = 0; absorb(src, off); start(wish);
   }
   $('#go').onclick = () => start('lesson'); $('#other').onclick = () => start('fight');
   $('#again').onclick = async () => { mode = 'busy'; await startSound(); warmup(); };
-  addEventListener('keydown', e => { if (e.code === 'Escape' && ['lesson', 'fight', 'warmup'].includes(mode)) pause('הפסקה', 'אפשר להמשיך מתי שרוצים.'); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && ['lesson', 'fight', 'warmup'].includes(mode)) pause('הפסקה', 'המשחק נעצר כי החלון הוסתר.'); });
-  function pause(title, text) { const was = mode === 'fight' ? 'fight' : 'lesson'; saveLog(); mode = 'menu'; panel(title, text, 'להתחיל שוב', was, was === 'fight' ? 'lesson' : 'fight'); }
+
+  // ---- pause --------------------------------------------------------------------------------
+  function pause() {
+    if (!['lesson', 'fight', 'warmup'].includes(mode)) return;
+    held = { mode, at: performance.now() }; mode = 'paused'; calls = []; note = null; saveLog();
+    panel('הפסקה', held.mode === 'fight' ? 'הקרב ימשיך מאותו מקום, אחרי ספירה של 4.' : held.mode === 'lesson' ? 'הסיבוב הנוכחי יתחיל שוב, אחרי ספירה של 4.' : 'החימום יתחיל שוב.', 'להמשיך', held.mode === 'fight' ? 'fight' : 'lesson', held.mode === 'fight' ? 'lesson' : 'fight');
+    $('#go').onclick = resume; $('#go').focus();
+  }
+  async function resume() {
+    if (mode !== 'paused') return;
+    const { mode: was, at } = held; mode = 'busy';
+    await startSound();
+    if (was === 'warmup') return warmup();
+    const game = was === 'fight' ? bout : lesson, beats = (at - game.start) / game.beat;
+    // The beat to come back on: the next one in a fight, the start of the round in training.
+    const back = beats < 0 ? 0 : was === 'fight' ? Math.ceil(beats) : lesson.at(at).k * 8;
+    resumeAt = performance.now() + game.beat * 4 + 300;
+    const shift = resumeAt - back * game.beat - game.start; game.start += shift; game.lastHit = -Infinity;
+    if (was === 'fight') for (let k = bout.next; k < back; k++) bout.decided.add(k);      // the pause itself is never a miss
+    else { lesson.rounds.length = back / 8; for (const r of lesson.rounds) { r.answer += shift; for (const n of r.notes) n.t += shift; } }
+    step = (back - 4) * 2; held = null; log.push('RESUME');
+    $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur(); mode = was;
+  }
+  $('#pause').onclick = pause;
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) mode === 'paused' ? resume() : pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   // ---- training -----------------------------------------------------------------------------
   function onLesson(e) {
@@ -170,7 +200,7 @@
     else if (e.type === 'hurt') { stage.foe.stance = 'crane'; stage.strike('foe', 'light'); play.hurt(); thump('light'); say('לחזור לקצב!', 600, RED); log.push('  hurt'); }
     else if (e.type === 'over') {
       const win = e.result === 'win', name = bout.rival.name, last = level === RIVALS.length - 1, { best, alone } = bout;
-      stage.finish(win ? 'me' : 'foe'); play.bell(); mode = 'ending'; note = null; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
+      $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); play.bell(); mode = 'ending'; note = null; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
       if (win) level = last ? 0 : level + 1;
       const info = `הרצף הארוך: ${best} פעימות${alone ? `, מהן ${alone} בלי מטרונום` : ''}.`;
       setTimeout(() => {
@@ -194,11 +224,11 @@
       const t = base.start + step * base.beat / 2, s = ((step % 8) + 8) % 8, bar = Math.floor(step / 8);
       if (t > performance.now() + 160) break;
       if (mode === 'warmup') { if (s % 2 === 0 && step < 16) play.tick(t, s === 0); continue; }
-      if (mode === 'fight') { if (s % 2 === 0 && (step < 0 || !bout.soloAt(step / 2))) play.tick(t, s === 0); continue; }
+      if (mode === 'fight') { if (s % 2 === 0 && (step < 0 || t < resumeAt - 5 || !bout.soloAt(step / 2))) play.tick(t, s === 0); continue; }
       if (bar >= LESSON.length * 2) continue;
       const call = bar < 0 || bar % 2 === 0;
-      if (s % 2 === 0 && (call || lesson.help > HELP.heart)) play.tick(t, s === 0);
-      if (bar >= 0 && call && lesson.round(bar >> 1).pattern[s] !== '.') { play.b(t); calls.push(t); }
+      if (s % 2 === 0 && (call || t < resumeAt - 5 || lesson.help > HELP.heart)) play.tick(t, s === 0);
+      if (bar >= 0 && call && t > resumeAt - 5 && lesson.round(bar >> 1).pattern[s] !== '.') { play.b(t); calls.push(t); }
     }
   }, 25);
 
@@ -209,7 +239,7 @@
   const write = (s, x, y, size, color = INK, align = 'center') => { g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = Math.max(5, size * .22); g.strokeStyle = PAPER; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); };
 
   function thread(now, start, beat, drops, plain) {
-    const x = 62, y = H - 92, per = (H - 250) / 4, top = 130;
+    const x = W / 2, y = H - 92, per = (H - 250) / 4, top = 130;
     const line = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let yy = top; yy < y; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
     g.lineJoin = g.lineCap = 'round'; line(PAPER, 9); line(INK, 2.5);
     const first = Math.ceil((now - start) / beat);
@@ -248,7 +278,7 @@
     if (hud.width !== Math.round(W * k) || hud.height !== Math.round(H * k)) { hud.width = Math.round(W * k); hud.height = Math.round(H * k); }
     for (const c of [hud, $('#stage')]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); drawing = Math.floor(now / 1000 * look.boil);
-    if (mode === 'fight' || mode === 'ending') {
+    if (mode === 'fight' || mode === 'ending' || held?.mode === 'fight') {
       const w = Math.min(W / 2 - 34, 480);
       health(W / 2 - 14, w, bout.playerHp, 'אני', INK, -1); health(W / 2 + 14, w, bout.rivalHp, `${bout.rival.name} · ${Math.round(bout.rival.bpm)}`, RED, 1);
     }
@@ -257,9 +287,9 @@
     const beats = (now - base.start) / base.beat, solo = mode === 'fight' && beats > 0 && bout.soloAt(Math.max(0, Math.floor(beats + .2)));
     const at = thread(now, base.start, base.beat, upcoming(now), !solo && !(mode === 'lesson' && lesson.at(now).phase === 'answer' && lesson.help === HELP.heart));
     if (mode === 'fight') write(bout.streak, at.x, H - 32, 28);
-    const count = 4 - Math.floor(-beats), title = beats < 0 ? (count > 0 ? String(count) : '') : mode === 'warmup' ? 'מכה אחת על כל תקתוק' : mode === 'fight' ? (solo ? 'עכשיו הקצב רק בפנים' : '')
+    const wait = mode === 'warmup' ? -beats : (resumeAt - now) / base.beat, count = 4 - Math.floor(wait), title = wait > 0 ? (count > 0 ? String(count) : '') : mode === 'warmup' ? 'מכה אחת על כל תקתוק' : mode === 'fight' ? (solo ? 'עכשיו הקצב רק בפנים' : '')
       : lesson.at(now).phase === 'call' ? `להקשיב: ${LESSON[Math.min(LESSON.length - 1, lesson.at(now).k)].say}` : 'עכשיו אתם';
-    write(title, W / 2, mode === 'fight' ? 112 : 52, beats < 0 ? 60 : Math.min(34, W / 18), mode === 'lesson' && beats >= 0 && lesson.at(now).phase === 'call' ? RED : INK);
+    write(title, W / 2, mode === 'fight' ? 112 : 52, wait > 0 ? 60 : Math.min(34, W / 18), mode === 'lesson' && wait <= 0 && lesson.at(now).phase === 'call' ? RED : INK);
     if (note && now < note.until) { const u = Math.min(1, (now - note.from) / 90); write(note.text, W / 2, H * .22, Math.min(46, W / 13) * (1.5 - u * .5), note.color); }
   }
 
@@ -267,7 +297,7 @@
   let last = performance.now();
   function frame() {
     requestAnimationFrame(frame);
-    const now = performance.now(), dt = Math.min(50, now - last); last = now;
+    const now = performance.now(), dt = mode === 'paused' ? 0 : Math.min(50, now - last); last = now;
     if (innerWidth !== W || innerHeight !== H) { W = innerWidth; H = innerHeight; stage.resize(W, H); }
     if (mode === 'fight') bout.tick(now);
     if (mode === 'lesson') { lesson.tick(now); if (now > lesson.endsAt + 300) endLesson(); }
