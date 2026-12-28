@@ -25,6 +25,12 @@ const solid = (albedo, code, facets = 0, hero = 0, red = 0) => new THREE.ShaderM
       float light = smoothstep(-.3, .62, dot(n, normalize(vec3(-.45,.75,.5))));
       float fold = fract(dot(f, vec3(3.1,5.7,9.3))*.37)*.5;
       gl_FragColor = vec4(light*albedo, code + fold*facets, hero, 1. - red*.5); }` });
+// A drop of ink. hollow > 0 leaves a round white heart of that radius, facing the camera from every side.
+const dropInk = () => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: { hollow: { value: 0 } },
+  vertexShader: 'varying vec3 v, c; varying float k; void main(){ vec4 p = modelViewMatrix*vec4(position,1.); v = p.xyz; c = modelViewMatrix[3].xyz; k = length(modelViewMatrix[0].xyz); gl_Position = projectionMatrix*p; }',
+  fragmentShader: `varying vec3 v, c; varying float k; uniform float hollow;
+    void main(){ float off = length(cross(normalize(v), c)) / k; gl_FragColor = vec4(off < hollow ? 1. : 0., .9, 1., 1.); }` });
 // Black with a few white scratches where the brush ran dry, following the stroke.
 const brush = new THREE.ShaderMaterial({
   side: THREE.DoubleSide, uniforms: { seed: { value: 0 } },
@@ -196,7 +202,7 @@ export class World {
     Object.assign(this, buildShip()); this.ship.scale.setScalar(1.25); this.scene.add(this.ship);
     this.approach = new THREE.Mesh(stroke(u => V(Math.cos(u * 6.283), Math.sin(u * 6.283), 0), u => 0.018 + 0.026 * Math.abs(Math.sin(u * 3.14 + 0.6)), 80, 4), brush);
     this.scene.add(this.approach);
-    this.drops = Array.from({ length: 24 }, () => { const d = new THREE.Mesh(DROP, solid(0, 0.9, 0, 1)); d.visible = false; this.scene.add(d); return d; });
+    this.drops = Array.from({ length: 24 }, () => { const d = new THREE.Mesh(DROP, dropInk()); d.visible = false; this.scene.add(d); return d; });
     this.makeStars();
     this.rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), solid(1, 0.2, 1), 46);
     this.rocks.frustumCulled = false; this.scene.add(this.rocks);
@@ -303,7 +309,8 @@ export class World {
       d.visible = true;
       const u = way / long;
       d.position.copy(this.vein(note.vein, hole - 1, u)); d.lookAt(this.vein(note.vein, hole - 1, u + 0.02));
-      d.scale.setScalar((note.vein ? 0.62 : 1) * this.look.drop * step(HOLE, HOLE * 2, way));
+      d.material.uniforms.hollow.value = note.vein ? 0.92 : 0;       // the steady right hand: smaller and hollow
+      d.scale.setScalar((note.vein ? 0.74 : 1) * this.look.drop * step(HOLE, HOLE * 2, way));
     });
   }
   // Ink veins from hole to hole: thick where they leave the ball, a hair in the middle.

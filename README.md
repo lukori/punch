@@ -91,6 +91,7 @@ Two ways to see the rhythm, changed with the second button at the top, also in t
   a beat apart, up to three, are one group: they all run into the same hole and only the last one jumps; the ones before make the
   hole gulp. The next group already waits on the next vein. The flight always goes to the right on the screen, seen from the side,
   with shorter dives, and on a tall phone the camera is further away. `flow` 18 (distance per beat, was 14), `drop` 1.2 (size, was 1).
+  With two hands the right one has smaller, hollow drops (0.74 of the size, white heart 0.92).
 
 Anchors: `checkpoint-portal-timeline` (only the line), `checkpoint-portal-drops` (first drops, a jump for every hit).
 
