@@ -13,6 +13,14 @@ const POWER = {
   finisher: { freeze: 230, shake: .22, zoom: .24, burst: 1.15, drops: 34, star: .85, push: .22, turn: 1 },
 };
 
+// The moves follow the count: two phrases of 8. The 4th is heavy and the 8th is the finisher, always.
+const COMBO = [
+  'jab', 'cross', 'kick', 'uppercut', 'body', 'lowKick', 'sideKick', 'mega',
+  'lowKick', 'jab', 'sideKick', 'round', 'cross', 'body', 'kick', 'flying',
+];
+const LIMB = { jab: 'hf', kick: 'fb', lowKick: 'fb', round: 'fb', sideKick: 'ff', flying: 'ff' };     // the rest hit with the back hand
+const REACTION = { body: 'hurtLow', sideKick: 'hurtLow', lowKick: 'hurtLeg', mega: 'launched', flying: 'launched' };
+
 // Camera angles. a: around the fighters (0 = from the side, minus = over the player's shoulder, plus = over the rival's).
 // y: camera height, far: distance, roll: tilt, move: slow travel per second. The camera never crosses to the other side,
 // so the player is always on the left.
@@ -89,12 +97,14 @@ export class Stage {
   // ---- called by the game -----------------------------------------------------------------
   film(name) { if (this.calm) return; if (typeof name === 'number') name = REEL[name % REEL.length]; if (name !== this.shot) { this.shot = name; this.shotTime = 0; } }
   // One fighter hits the other. The blow lands at once: the player's hand has already hit the pad.
-  strike(by, power) {
-    const from = this[by], to = this[by === 'me' ? 'foe' : 'me'], light = ['jab', 'cross', 'body', 'kick'];
-    const move = power === 'finisher' ? (this.count++ % 2 ? 'flying' : 'mega') : power === 'heavy' ? 'uppercut' : light[this.count++ % (by === 'me' ? 3 : 4)];
-    from.act(move); to.act(power === 'finisher' ? 'launched' : move === 'body' ? 'hurtLow' : 'hurtHigh');
-    const limb = { jab: 'hf', kick: 'fb', flying: 'ff' }[move] ?? 'hb';
-    this.impact(from, limb, POWER[power], by === 'me' ? 1 : -1);
+  // count: how many in a row this is, from 1.
+  strike(by, power, count = ++this.count) {
+    const from = this[by], to = this[by === 'me' ? 'foe' : 'me'];
+    let step = (count - 1) % COMBO.length;
+    if (power === 'light' && step % 4 === 3) step -= 3;       // light blows never borrow the big moves
+    const move = COMBO[step]; this.tilt = count % 2 ? 1 : -1; this.move = move;
+    from.act(move); to.act(REACTION[move] ?? 'hurtHigh');
+    this.impact(from, LIMB[move] ?? 'hb', POWER[power], by === 'me' ? 1 : -1);
   }
   impact(from, limb, p, dir) {
     this.swing = { from, limb, left: 170, points: [] };
@@ -176,7 +186,7 @@ export class Stage {
     middle.x += this.lean;
     this.camera.position.set(middle.x + Math.sin(a) * far, e.y - this.zoom * .9, Math.cos(a) * far);
     this.camera.position.x += Math.sin(now * .09) * this.shake; this.camera.position.y = Math.max(.25, this.camera.position.y + Math.cos(now * .071) * this.shake);
-    this.camera.lookAt(middle); this.camera.rotateZ(e.roll + this.zoom * .18 * (this.count % 2 ? 1 : -1)); this.camera.updateMatrixWorld();
+    this.camera.lookAt(middle); this.camera.rotateZ(e.roll + this.zoom * .18 * (this.tilt ?? 1)); this.camera.updateMatrixWorld();
 
     const U = this.ink.uniforms;
     if (this.focus) { const f = this.focus.clone().project(this.camera); U.focus.value.set((f.x * .5 + .5) * this.w, (f.y * .5 + .5) * this.h); }

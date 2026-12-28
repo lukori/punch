@@ -190,7 +190,7 @@
       drifts.push(e.off); if (drifts.length === 4) { absorb(lastSrc, drifts.reduce((a, b) => a + b) / 8); drifts = []; }
     }
     if (e.type === 'punch') {
-      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power); thump(e.power);
+      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power, e.streak); thump(e.power);
       if (WORDS[e.streak]) say(WORDS[e.streak], 800);
       log.push(`  ${e.power} off=${Math.round(e.off)} streak=${e.streak}${e.solo ? ' solo' : ''}`);
     } else if (e.type === 'block') { flash = now; stage.foe.stance = 'guard'; stage.clash(); clang(); say('חסימה! להמשיך', 700); log.push(`  block off=${Math.round(e.off)}`); }
