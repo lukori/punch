@@ -9,9 +9,9 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const GAP = 0.93;       // each fighter's distance from the middle
 // freeze: ms the picture stands still. zoom, tilt, turn: what the camera does.
 const POWER = {
-  light: { freeze: 45, shake: .05, zoom: .06, burst: .35, drops: 7, star: .34, push: .05 },
-  heavy: { freeze: 110, shake: .13, zoom: .24, burst: .85, drops: 18, star: .62, push: .16 },
-  finisher: { freeze: 230, shake: .22, zoom: .24, burst: 1.15, drops: 34, star: .85, push: .22, turn: 1 },
+  light: { freeze: 45, shake: .05, zoom: .06, burst: .35, drops: 7, star: .34, push: .05, force: .72 },
+  heavy: { freeze: 110, shake: .13, zoom: .24, burst: .85, drops: 18, star: .62, push: .16, force: 1.05 },
+  finisher: { freeze: 230, shake: .22, zoom: .24, burst: 1.15, drops: 34, star: .85, push: .22, turn: 1, force: 1.15 },
 };
 
 // The moves follow the count: two phrases of 8. The 4th is heavy and the 8th is the finisher, always.
@@ -140,7 +140,7 @@ export class Stage {
   reset(rival) {
     this.me?.dispose(); this.foe?.dispose(); this.blots.count = this.nextBlot = 0; this.waveAge = 1;
     this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1);
-    this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = this.clashes = 0; this.tension = this.lean = this.back = 0; this.ending = null;
+    this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = this.clashes = 0; this.tension = this.lean = this.back = 0; this.ending = null; this.fell = false; this.struck = null; this.roam = 0;
     this.shot = 'side'; this.shotTime = 0; this.eye = { ...SHOTS.side };
   }
 
@@ -150,12 +150,17 @@ export class Stage {
   // count: how many in a row this is, from 1.
   strike(by, power, count = ++this.count) {
     const from = this[by], to = this[by === 'me' ? 'foe' : 'me'];
-    let step = (count - 1) % COMBO.length;
-    if (power === 'light' && step % 4 === 3) step -= 3;       // light blows never borrow the big moves
-    const move = COMBO[step]; this.tilt = count % 2 ? 1 : -1; this.move = move;
-    from.act(move); to.act(REACTION[move] ?? 'hurtHigh');
+    const move = this.choose(power === 'light', count); this.tilt = count % 2 ? 1 : -1; this.move = move;
+    from.act(move); to.act(REACTION[move] ?? 'hurtHigh', POWER[power].force);
     this.impact(from, LIMB[move] ?? 'hb', POWER[power], by === 'me' ? 1 : -1);
   }
+  choose(light, count) {
+    let step = (count - 1) % COMBO.length;
+    if (light && step % 4 === 3) step -= 3;       // light blows never borrow the big moves
+    return COMBO[step];
+  }
+  // The next blow is coming ({ count, light, much } from the rules, or nothing): the player loads up for it.
+  prepare(next) { this.me.prepare(next ? this.choose(next.light, next.count) : 'jab', next?.much ?? 0); }
   impact(from, limb, p, dir) {
     this.swing = { from, limb, left: 170, points: [] };
     this.pending = { p, limb, from, dir, in: 34 };
@@ -163,13 +168,17 @@ export class Stage {
   land({ p, limb, from, dir }) {
     const at = from.point(limb); at.x += dir * .08; at.z += .25;
     this.star.position.copy(at); this.starSize = p.star; this.starAge = 0; if (p.freeze > 60 && !this.calm) { this.waveAge = 0; this.wave.position.copy(at); } this.star.rotation.z = Math.random() * 6;
-    this.freeze = this.calm ? 0 : p.freeze; this.shake = this.calm ? 0 : p.shake; this.burst = this.calm ? 0 : p.burst; this.focus = at;
+    this.freeze = this.calm ? 0 : p.freeze; this.shake = this.calm ? 0 : p.shake; this.burst = this.calm ? 0 : p.burst; this.focus = at; this.struck = from === this.me ? this.foe : this.me; this.struck.gust = 1.4;
     if (!this.calm) { this.zoom = Math.max(this.zoom, p.zoom); if (p.turn) { this.turn = 1; this.flash = 70; } }
     this.drift += dir * p.push;
     for (let i = 0; i < p.drops; i++) {
       const d = this.dropAt[this.nextDrop++ % this.dropAt.length], a = (Math.random() - .35) * 2.2, s = 1.5 + Math.random() * 4.5;
       d.at.copy(at); d.v.set(Math.cos(a) * s * dir, Math.sin(a) * s + 1, (Math.random() - .5) * 3); d.size = .012 + Math.random() ** 3 * .06;
     }
+  }
+  splash(who) {
+    this.shake = this.calm ? 0 : .1; const at = who.point('chest');
+    for (let i = 0; i < 16; i++) { const d = this.dropAt[this.nextDrop++ % this.dropAt.length], a = i / 16 * 6.283; d.at.set(at.x, .06, at.z); d.v.set(Math.cos(a) * (1 + Math.random() * 1.6), 1 + Math.random() * 1.8, Math.sin(a) * 1.6); d.size = .012 + Math.random() ** 3 * .05; }
   }
   // The rival strikes, with a punch or a kick, and the player blocks it.
   clash() { const move = ['jab', 'kick', 'cross', 'round'][this.clashes++ % 4]; this.foe.act(move); this.me.act('block'); this.impact(this.foe, LIMB[move] ?? 'hb', { ...POWER.heavy, push: 0, drops: 10, zoom: .16, star: .4 }, 0); }
@@ -188,6 +197,9 @@ export class Stage {
     if (this.pending) { this.pending.in -= dt; if (this.pending.in <= 0) { const p = this.pending; this.pending = null; this.me.update(this.t, 20, 0); this.foe.update(this.t, 20, 0); this.land(p); } }
     if (this.freeze > 0) { this.freeze -= dt; slow = dt * .04; }
     this.t += slow; const fade = ms => Math.exp(-dt / ms), hold = this.freeze > 0;
+    // While the picture is frozen, only the one who was hit trembles.
+    if (this.struck) this.struck.shiver = hold ? Math.sin(now * .19) * .022 * clamp(this.freeze / 60) : 0;
+    this.foe.prepare('cross', this.ending ? 0 : this.tension * .75);
     this.me.update(this.t, slow, breath); this.foe.update(this.t, slow, breath);
 
     const drawing = Math.floor(now / 1000 * this.look.boil);
@@ -234,7 +246,11 @@ export class Stage {
     // Camera: a side view that never quite stands still, and lunges into the big hits.
     if (!hold) { this.zoom *= fade(260); this.turn *= fade(this.ending ? 1400 : 300); }
     this.shake *= fade(90); this.burst *= fade(hold ? 400 : 90); this.drift *= fade(2500); this.flash -= dt; this.tension += (tension - this.tension) * (1 - fade(180));
-    this.me.push = this.drift; this.foe.push = -this.drift;
+    // Both of them shift a little along the stage, always at the same distance.
+    const roam = this.ending || this.calm || this.me.stance !== 'guard' ? 0 : Math.sin(this.t / 1500) * .09 + Math.sin(this.t / 830) * .04; this.roam = (this.roam ?? 0) + (roam - (this.roam ?? 0)) * (1 - fade(300));
+    this.me.push = this.drift + this.roam; this.foe.push = -this.drift - this.roam;
+    // The thrown body hits the floor.
+    if (this.ending) { const lost = this[this.ending === 'me' ? 'foe' : 'me']; if (lost.name === 'down' && lost.time > 500 && !this.fell) { this.fell = true; this.splash(lost); } }
     // Follow whoever is thrown, and step back at the end to see both.
     const thrown = this.ending ? (this.ending === 'me' ? .75 : -.75) : this.foe.name === 'launched' && this.foe.busy ? .5 : 0;
     this.lean += (thrown - this.lean) * (1 - fade(130)); this.back += ((this.ending ? .22 : 0) - this.back) * (1 - fade(500));

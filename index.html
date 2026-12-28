@@ -298,6 +298,7 @@
     const beats = (now - base.start) / base.beat;
     if (mode === 'fight') stage.film(bout.threatens() ? 'threat' : beats < 0 ? 'side' : Math.floor((beats + .65) / look.shotBeats));
     if (mode === 'lesson') stage.film(beats < 0 ? 'side' : lesson.at(now).phase === 'call' ? 'mine' : 'hero');      // look at whoever is hitting
+    stage.prepare(mode === 'fight' ? bout.coming(now) : null);
     stage.frame(now, dt, Math.exp(-age * 5), mode === 'fight' && bout.threatens() ? 1 : 0); drawHud(now);
   }
   W = innerWidth; H = innerHeight; stage.resize(W, H); frame();

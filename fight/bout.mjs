@@ -80,8 +80,17 @@ export class Bout {
     const damage = power === 'light' ? this.rules.lights / Math.max(1, note.of - 1) : this.rules[power];
     this.rivalHp = Math.max(0, this.rivalHp - damage * (line === 0 ? this.rules.aloneBonus : line < 1 ? this.rules.fadeBonus : 1));
     // count = the place in the choreography of 16: four bars of four, the last blow of a bar is always the 4th.
-    this.onEvent({ type: 'punch', power, off, streak: this.streak, line, count: (this.run + (note.bar > this.graded && this.bars[this.graded].clean ? 1 : 0)) % 4 * 4 + (note.last ? 4 : note.i % 3 + 1) });
+    this.onEvent({ type: 'punch', power, off, streak: this.streak, line, count: this.countOf(note) });
     if (!this.rivalHp) this.end('win');
+  }
+
+  countOf(note) { return (this.run + (note.bar > this.graded && this.bars[this.graded].clean ? 1 : 0)) % 4 * 4 + (note.last ? 4 : note.i % 3 + 1); }
+  // The blow that comes next, for the picture only: the fighter loads up before it. much is 0 when the line is gone,
+  // so his body never gives the rhythm away.
+  coming(now) {
+    const i = this.notes.findIndex((n, k) => k >= this.next && !n.grade), note = this.notes[i]; if (!note || this.over) return null;
+    const last = this.notes[i - 1], room = Math.min(320, last ? (note.t - last.t) * .75 : 320), u = Math.max(0, Math.min(1, 1 - (note.t - now) / room));
+    return { count: this.countOf(note), light: !note.last || !this.bars[note.bar].clean, much: u * u * (3 - 2 * u) * this.line(note.t) };
   }
 
   tick(now) {

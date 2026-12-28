@@ -52,6 +52,9 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
 - `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `index.html` page
 - Moves follow the count: `COMBO` in `fight/stage.mjs`, two phrases of 8 with punches and kicks, heavy on 4, finisher on 8
+- Motion: the player loads up before each note (`prepare`), only as far as the line is visible, so his body never gives the rhythm away.
+  Blows carry on past their mark, hands come home before the body (`HOME`), kicks fold, feet stay planted and step, head and cloth follow late.
+  Only the one who was hit trembles in the freeze. Light blows make a small flinch (`force` in `POWER`). Before this: tag `checkpoint-punch-new-look`
 - Camera angles: `SHOTS` in `fight/stage.mjs`. A new angle every `shotBeats` 8, over `swing` 190 ms, right after a heavy hit.
   A missed beat switches to a low angle on the rival. In training the camera faces whoever is hitting. `angle` 1 scales all
   angles; `?angle=0.1` is almost the old side view

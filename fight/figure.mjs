@@ -39,9 +39,19 @@ export const POSES = {
   win: pose({ hip: [0, 1.03, 0], chest: [-.05, 1.54, 0], head: [-.05, 1.9, 0], hf: [.18, 2.36, .2], hb: [-.3, 1.05, -.3], ff: [.2, 0, .13], fb: [-.22, 0, -.13], twist: .2, fistF: 1.5 }),
   down: pose({ hip: [-.5, .16, 0], chest: [-.98, .15, 0], head: [-1.34, .14, 0], hf: [-1.1, .06, .62], hb: [-1.35, .06, -.55], ff: [.32, .08, .25], fb: [.12, .5, -.1], twist: 0, x: -.6 }),
 };
+// Loading up before a blow, and the bounce of a body that hits the floor.
+Object.assign(POSES, {
+  load: pose({ hip: [-.1, .84, 0], chest: [-.1, 1.3, 0], head: [.02, 1.64, 0], hf: [.3, 1.42, .14], hb: [-.12, 1.32, -.18], twist: .85 }),
+  loadBack: pose({ hip: [-.06, .82, 0], chest: [-.03, 1.28, 0], head: [.08, 1.62, 0], hf: [.46, 1.5, .12], hb: [-.24, 1.26, -.22], twist: 1 }),
+  loadKick: pose({ hip: [.07, .86, 0], chest: [.12, 1.34, 0], head: [.2, 1.68, 0], hf: [.52, 1.52, .16], hb: [.12, 1.44, -.16], fb: [-.5, .1, -.13], twist: .9 }),
+  loadFront: pose({ hip: [-.16, .86, 0], chest: [-.12, 1.34, 0], head: [-.02, 1.67, 0], hf: [.36, 1.5, .16], hb: [.1, 1.4, -.16], ff: [.24, .12, .13], twist: .8 }),
+  deep: pose({ hip: [-.16, .68, 0], chest: [-.1, 1.1, 0], head: [.06, 1.42, 0], hf: [.42, 1.3, .16], hb: [-.46, .98, -.26], fb: [-.5, 0, -.13], twist: 1.35, fistB: 1.25 }),
+  bounce: pose({ hip: [-.5, .3, 0], chest: [-.98, .2, 0], head: [-1.32, .3, 0], hf: [-1, .3, .62], hb: [-1.25, .28, -.55], ff: [.32, .34, .25], fb: [.14, .66, -.1], twist: 0, x: -.68 }),
+});
+const LOAD = { jab: 'load', cross: 'loadBack', body: 'loadBack', uppercut: 'deep', mega: 'deep', kick: 'loadKick', lowKick: 'loadKick', round: 'loadKick', sideKick: 'loadFront', flying: 'loadFront' };
 const flat = p => [...JOINTS.flatMap(j => p[j]), ...NUMBERS.map(n => p[n])];
 const FLAT = Object.fromEntries(Object.entries(POSES).map(([k, p]) => [k, flat(p)]));
-const EASE = { snap: u => 1 - (1 - u) ** 4, soft: u => u * u * (3 - 2 * u), hold: () => 1, back: u => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
+const EASE = { snap: u => 1 - (1 - u) ** 4, soft: u => u * u * (3 - 2 * u), hold: () => 1, fall: u => u * u, rise: u => 1 - (1 - u) ** 2, back: u => 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 };
 
 // Each action: [ms, pose, ease]. After the last one the fighter returns to its stance.
 const ACTIONS = {
@@ -62,9 +72,23 @@ const ACTIONS = {
   launched: [[170, 'launched', 'snap'], [110, 'launched', 'hold'], [240, null, 'soft']],
   dodge: [[60, 'dodge', 'snap'], [110, 'dodge', 'hold'], [220, null, 'soft']],
   block: [[35, 'block', 'snap'], [200, 'block', 'hold'], [240, null, 'soft']],
-  down: [[260, 'launched', 'snap'], [300, 'down', 'soft'], [1e9, 'down', 'hold']],
+  down: [[260, 'launched', 'snap'], [250, 'down', 'fall'], [100, 'bounce', 'rise'], [130, 'down', 'fall'], [1e9, 'down', 'hold']],
   win: [[350, 'win', 'back'], [1e9, 'win', 'hold']],
 };
+
+// Going back to the stance is not one move: the hand comes home first, then the body, then the head. [starts, ends] out of 0..1.
+const HOME = { hip: [.1, .9], chest: [.06, .94], head: [.16, 1], hf: [0, .74], hb: [0, .8], ff: [.04, .84], fb: [.04, .84], twist: [0, .9] };
+const between = (u, [a, b]) => { u = Math.min(1, Math.max(0, (u - a) / (b - a))); return u * u * (3 - 2 * u); };
+const HURT = ['hurtHigh', 'hurtLow', 'hurtLeg', 'block', 'dodge'], KICKS = { kick: 'fb', lowKick: 'fb', round: 'fb', sideKick: 'ff', flying: 'ff' };
+// A weight on a spring. pull: how stiff, calm: how fast it settles.
+class Spring {
+  constructor(pull, calm) { Object.assign(this, { pull, calm, at: 0, v: 0, fresh: true }); }
+  step(goal, dt) {
+    if (this.fresh) { this.at = goal; this.fresh = false; }
+    for (let left = Math.min(dt, 60) / 1000; left > 1e-6; left -= 1 / 240) { const k = Math.min(left, 1 / 240); this.v += ((goal - this.at) * this.pull - this.v * this.calm) * k; this.at += this.v * k; }
+    return this.at;
+  }
+}
 
 // ---- shapes ---------------------------------------------------------------------------------
 // Limbs are one unit long, from y = 0 to 1. +x is where the knee or the elbow points.
@@ -161,6 +185,8 @@ export class Figure {
     Object.assign(this, { scene, look, home: x, side });
     this.group = new THREE.Group(); this.group.scale.x = side; scene.add(this.group);
     this.now = FLAT.stand.slice(); this.stance = 'stand'; this.queue = []; this.time = 0; this.push = 0; this.ribbons = [];
+    this.sink = new Spring(260, 17); this.drag = new Spring(240, 15); this.hem = new Spring(120, 8); this.load = { name: 'load', much: 0 }; this.force = 1; this.gust = 0; this.shiver = 0;
+    this.slip = { ff: 0, fb: 0 }; this.steps = {}; this.wasAt = null;
     const me = look === 'me', leg = me ? black : red, arm = me ? black : white;
     this.part = {}; this.made = [];
     const add = (name, geometry, material, parent = this.group) => { const m = new THREE.Mesh(geometry, material); m.frustumCulled = false; m.layers.enable(1); parent.add(m); this.part[name] = m; return m; };
@@ -232,32 +258,81 @@ export class Figure {
     add('skin', join(skin), white(.62)); if (hair.length) add('hair', join(hair), dark(.84)); add('light', join(other), dark(.45));
   }
 
-  act(name) {
-    this.name = name; this.time = 0; this.from = this.now.slice();
-    this.queue = ACTIONS[name];
+  // force: how hard a blow lands on the one who takes it. A light jab only makes him flinch.
+  act(name, force = 1) {
+    this.name = name; this.time = 0; this.from = this.now.slice(); this.force = HURT.includes(name) ? force : 1;
+    this.queue = ACTIONS[name]; this.sink.v -= HURT.includes(name) ? 1.1 * force : .5; this.gust = 1; this.landed = false; if (name === 'launched' || name === 'down') this.steps = {};
   }
   get busy() { return this.queue.length > 0; }
+  // Getting ready for the next blow. much: 0 (loose) .. 1 (fully loaded).
+  prepare(move, much) { this.load.name = LOAD[move] ?? 'load'; this.load.much = this.stance === 'guard' ? much : 0; }
+  rest() {
+    const s = FLAT[this.stance], k = this.load.much; if (k <= 0) return s;
+    const l = FLAT[this.load.name]; return s.map((a, i) => a + (l[i] - a) * k);
+  }
 
   // dt is visual time, so a hit can freeze or slow the picture. breath: 0..1, 1 on the beat.
   update(t, dt, breath) {
     this.time += dt;
-    const stance = FLAT[this.stance];
+    const stance = this.rest(), aim = name => this.force === 1 ? FLAT[name] : FLAT[name].map((a, n) => FLAT.guard[n] + (a - FLAT.guard[n]) * this.force);
     if (this.queue.length) {
       let left = this.time, i = 0, from = this.from;
-      while (i < this.queue.length && left > this.queue[i][0]) { left -= this.queue[i][0]; from = FLAT[this.queue[i][1]] ?? stance; i++; }
+      while (i < this.queue.length && left > this.queue[i][0]) { left -= this.queue[i][0]; from = this.queue[i][1] ? aim(this.queue[i][1]) : stance; i++; }
       if (i === this.queue.length) { this.queue = []; this.now = stance.slice(); }
-      else { const [ms, to, ease] = this.queue[i], u = EASE[ease](left / ms), goal = to ? FLAT[to] : stance; this.now = from.map((a, n) => a + (goal[n] - a) * u); }
-    } else { const k = 1 - Math.exp(-dt / 70); this.now = this.now.map((a, n) => a + (stance[n] - a) * k); }
+      else {
+        const [ms, to, ease] = this.queue[i];
+        if (!to) this.now = this.homeward(from, stance, left / ms);
+        else {
+          const goal = aim(to), u = EASE[ease](left / ms); this.now = from.map((a, n) => a + (goal[n] - a) * u);
+          // The blow carries on a little past its mark, then gives.
+          if (ease === 'hold' && ms < 1e6) { const past = .1 * Math.exp(-left / 60) * Math.sin(left / 32); this.now = this.now.map((a, n) => a + (goal[n] - this.from[n]) * past); }
+        }
+      }
+    } else { const k = 1 - Math.exp(-dt / 60); this.now = this.now.map((a, n) => a + (stance[n] - a) * k); }
 
     const p = {}; JOINTS.forEach((j, i) => p[j] = V(...this.now.slice(i * 3, i * 3 + 3))); NUMBERS.forEach((n, i) => p[n] = this.now[JOINTS.length * 3 + i]);
-    if (!['down', 'launched'].includes(this.name) || !this.busy) {
-      const dip = breath * .05; p.hip.y -= dip; p.chest.y -= dip * 1.3; p.head.y -= dip * 1.4; p.hf.y -= dip * 1.8; p.hb.y -= dip * 1.8;
-      if (!this.busy) { p.hf.x += Math.sin(t / 300) * .02; p.hb.y += Math.sin(t / 260) * .015; }
+    const flying = ['down', 'launched'].includes(this.name) && this.busy, ready = this.stance === 'guard' && !flying;
+    // The weight goes down on every beat, and moves from one leg to the other.
+    const heavy = Math.max(-.16, Math.min(.1, this.sink.step(0, dt)));
+    if (!flying) {
+      const dip = breath * .05 - heavy; p.hip.y -= dip; p.chest.y -= dip * 1.3; p.head.y -= dip * 1.4; p.hf.y -= dip * 1.8; p.hb.y -= dip * 1.8;
+      const loose = ready ? (this.busy ? .35 : 1) * (1 - this.load.much * .7) : 0, w = Math.sin(t / 520 + (this.look === 'me' ? 0 : 1.7)), c = Math.cos(t / 260);
+      p.hip.x += w * .045 * loose; p.chest.x += w * .03 * loose; p.hip.z += w * .025 * loose; p.hip.y -= Math.abs(w) * .012 * loose; p.twist += w * .1 * loose;
+      p.hf.x += Math.sin(t / 300) * .03 * loose; p.hf.y += c * .025 * loose; p.hb.y += Math.sin(t / 260) * .025 * loose; p.hb.x -= c * .02 * loose;
+      if (this.stance !== 'guard' && !this.busy) p.chest.y += Math.sin(t / 700) * .008;
     }
-    this.group.position.set(this.home + (this.push + p.x) * this.side, p.y, 0); this.group.rotation.z = p.spin * this.side;
+    const x = this.push + p.x; this.group.position.set(this.home + x * this.side + this.shiver, p.y, 0); this.group.rotation.z = p.spin * this.side;
+    this.feet(p, x, dt, flying);
+    // The head and the clothes come a moment after the body.
+    const late = Math.max(-.2, Math.min(.2, this.drag.step(x + p.chest.x, dt) - x - p.chest.x)); if (!flying) { p.head.x += late * .4; p.chest.x += late * .12; }
+    const hem = this.hem.step(x + p.hip.x, dt) - x - p.hip.x; this.flap = Math.max(-.8, Math.min(.8, hem * 2.6));
     this.pose = p; this.build(p); this.group.updateMatrixWorld(true);
-    const wind = V(-this.side * 1.15, .1, .1);
+    this.gust *= Math.exp(-dt / 160);
+    const wind = V(-this.side * (1.15 + this.gust * 2.4), .1 + this.gust * .9, .1);
     for (const [r, where] of this.ribbons) r.update(this.group.localToWorld(where === 'nape' ? p.head.clone().add(V(-.12, .05, 0)) : p.hip.clone().add(V(-.1, .08, .1))), wind, t, dt);
+  }
+  // On the way back every part has its own time, a foot is lifted and not dragged, and a kick folds before it comes down.
+  homeward(from, to, u) {
+    const out = from.map((a, n) => { const j = n < JOINTS.length * 3 ? JOINTS[Math.floor(n / 3)] : NUMBERS[n - JOINTS.length * 3]; return a + (to[n] - a) * between(u, HOME[j] ?? [0, 1]); });
+    const put = (j, axis, v) => out[JOINTS.indexOf(j) * 3 + axis] = v, get = (list, j, axis) => list[JOINTS.indexOf(j) * 3 + axis];
+    for (const j of ['ff', 'fb']) {
+      const x0 = get(from, j, 0), y0 = get(from, j, 1), x1 = get(to, j, 0), y1 = get(to, j, 1);
+      if (KICKS[this.name] === j) { put(j, 0, x0 + (x1 - x0) * between(u, [0, .72])); put(j, 1, y0 + (y1 - y0) * between(u, [.16, .92])); if (u > .86 && !this.landed) { this.landed = true; this.sink.v -= .9; } }
+      else put(j, 1, get(out, j, 1) + Math.min(.12, Math.abs(x1 - x0) * .3) * Math.sin(between(u, HOME[j]) * Math.PI));
+    }
+    return out;
+  }
+  // Feet stay where they are on the floor while the body moves, until it is time for a step.
+  feet(p, x, dt, flying) {
+    const moved = this.wasAt === null ? 0 : x - this.wasAt; this.wasAt = x;
+    for (const j of ['ff', 'fb']) {
+      if (flying || p[j].y > .2 || Math.abs(moved) > .5) { this.slip[j] = 0; delete this.steps[j]; continue; }
+      this.slip[j] = Math.max(-.32, Math.min(.32, this.slip[j] - moved));
+      const other = j === 'ff' ? 'fb' : 'ff', s = this.steps[j];
+      if (!s && !this.steps[other] && Math.abs(this.slip[j]) > .075 && Math.abs(this.slip[j]) >= Math.abs(this.slip[other])) this.steps[j] = { from: this.slip[j], u: 0 };
+      if (s) { s.u = Math.min(1, s.u + dt / 150); this.slip[j] = s.from * (1 - between(s.u, [0, 1])); p[j].y += Math.sin(s.u * Math.PI) * (.04 + Math.abs(s.from) * .25); if (s.u >= 1) { delete this.steps[j]; this.sink.v -= .16; } }
+      p[j].x += this.slip[j];
+    }
   }
 
   // Lays a limb from a to b, turned so that its +x looks to pole.
@@ -295,7 +370,7 @@ export class Figure {
       lp.needsUpdate = true; m.geometry.computeVertexNormals();
     }
     P.belt.position.copy(p.hip).addScaledVector(up, .1); P.belt.quaternion.setFromUnitVectors(V(0, 0, 1), up); P.belt.scale.set(.112, .138, .13);
-    if (P.skirt) { P.skirt.position.copy(P.belt.position); P.skirt.quaternion.copy(this.turn(up.clone().negate(), V(1, 0, 0))); P.skirt.scale.set(1, .24, 1); }
+    if (P.skirt) { P.skirt.position.copy(P.belt.position); P.skirt.quaternion.copy(this.turn(V(this.flap * .9, -1, 0).addScaledVector(up, -.6).normalize(), V(1, 0, 0))); P.skirt.scale.set(1 + Math.abs(this.flap) * .5, .24, 1 + Math.abs(this.flap) * .3); }
     for (const [k, side] of [['F', 1], ['B', -1]]) {
       const hand = p[side > 0 ? 'hf' : 'hb'], foot = p[side > 0 ? 'ff' : 'fb'], big = p['fist' + k];
       const shoulder = p.chest.clone().addScaledVector(up, .04).add(V(s * .19 * side, 0, c * .19 * side)), hip = p.hip.clone().add(V(s * .03 * side, -.02, .085 * side));
