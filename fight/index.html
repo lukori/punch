@@ -48,7 +48,7 @@
   const $ = s => document.querySelector(s), INK = '#0a0a0a', PAPER = '#f0eee9', RED = '#db2117';
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
-  const rules = take({ ...RULES }), look = take({ boil: 10, fringe: .7, tempo: 1 });
+  const rules = take({ ...RULES }), look = take({ boil: 10, fringe: .7, tempo: 1, angle: 1, swing: 190, shotBeats: 8 });
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = new Stage($('#stage'), look, calm);
   const hud = $('#hud'), g = hud.getContext('2d');
@@ -306,6 +306,10 @@
     if (mode === 'lesson' && now > lesson.start - lesson.beat) stage.me.stance = stage.foe.stance = 'guard';
     const base = mode === 'fight' ? bout : mode === 'lesson' ? lesson : mode === 'warmup' ? warm : { start: 0, beat: 900 };
     const age = ((now - base.start) / base.beat % 1 + 1) % 1;
+    // A new camera angle every two bars, swinging just after the heavy hit so it is in place on the 1.
+    const beats = (now - base.start) / base.beat;
+    if (mode === 'fight') stage.film(bout.threatens() ? 'threat' : beats < 0 ? 'side' : Math.floor((beats + .65) / look.shotBeats));
+    if (mode === 'lesson') stage.film(beats < 0 ? 'side' : lesson.at(now).phase === 'call' ? 'mine' : 'hero');      // look at whoever is hitting
     stage.frame(now, dt, Math.exp(-age * 5), mode === 'fight' && bout.threatens() ? 1 : 0); drawHud(now);
   }
   W = innerWidth; H = innerHeight; stage.resize(W, H); frame();
@@ -315,7 +319,7 @@
     const box = document.createElement('div'); box.id = 'debug'; box.style.display = 'block';
     const live = document.createElement('pre'); box.append(live);
     for (const [target, key, by, lo, hi] of [[rules, 'good', 10, 60, 280], [rules, 'light', .1, .1, 5], [rules, 'heavy', .2, .1, 10], [rules, 'finisher', .4, .1, 20], [rules, 'hurt', 1, 1, 40], [rules, 'soloAfter', 4, 4, 64],
-      [look, 'tempo', .05, .4, 2], [look, 'boil', 1, 2, 30], [look, 'fringe', .2, .1, 4], [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]]) {
+      [look, 'tempo', .05, .4, 2], [look, 'angle', .1, .1, 1.2], [look, 'swing', 30, 30, 900], [look, 'shotBeats', 4, 4, 32], [look, 'boil', 1, 2, 30], [look, 'fringe', .2, .1, 4], [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]]) {
       const row = document.createElement('div'), label = document.createElement('span'), show = () => { label.textContent = `${key} ${+target[key].toFixed(2)}`; };
       row.append(label);
       for (const d of [-1, 1]) {

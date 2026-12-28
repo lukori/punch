@@ -41,6 +41,9 @@ After 16 in a row the sound and dots drop out for every second bar, and hits the
 
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
 - `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page
+- Camera angles: `SHOTS` in `fight/stage.mjs`. A new angle every `shotBeats` 8, over `swing` 190 ms, right after a heavy hit.
+  A missed beat switches to a low angle on the rival. In training the camera faces whoever is hitting. `angle` 1 scales all
+  angles; `?angle=0.1` is almost the old side view
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in both games (it was at x = 62, on the left)
 - The ink shader is shared with Portals (`space/ink.mjs`)

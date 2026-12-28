@@ -13,6 +13,21 @@ const POWER = {
   finisher: { freeze: 230, shake: .22, zoom: .24, burst: 1.15, drops: 34, star: .85, push: .22, turn: 1 },
 };
 
+// Camera angles. a: around the fighters (0 = from the side, minus = over the player's shoulder, plus = over the rival's).
+// y: camera height, far: distance, roll: tilt, move: slow travel per second. The camera never crosses to the other side,
+// so the player is always on the left.
+export const SHOTS = {
+  side: { a: 0, y: 1.29, far: 1, roll: 0, move: .03 },
+  mine: { a: -.98, y: 1.75, far: .98, roll: .03, move: .035 },
+  hero: { a: .5, y: .38, far: .95, roll: -.07, move: -.04 },
+  crane: { a: -.42, y: 3.5, far: 1.12, roll: 0, move: .06 },
+  his: { a: .98, y: 1.6, far: .98, roll: -.03, move: -.035 },
+  low: { a: -.35, y: .3, far: 1.25, roll: .06, move: .05 },
+  close: { a: .28, y: 1.45, far: .78, roll: .05, move: -.03 },
+  threat: { a: -.85, y: .45, far: .9, roll: -.1, move: .02 },
+};
+const REEL = ['side', 'mine', 'hero', 'crane', 'his', 'close', 'low'];
+
 export class Stage {
   constructor(canvas, look, calm) {
     Object.assign(this, { look, calm });
@@ -35,7 +50,8 @@ export class Stage {
     // The sun is only a loose brush circle, so the fighters in front of it stay clear.
     for (let k = 0; k < 3; k++) add(stroke(u => { const a = u * 6.6 + k * 2, r = 7.2 + k * .16 + Math.sin(a * 2 + k) * .12; return V(Math.cos(a) * r, Math.sin(a) * r, 0); }, u => (k ? .03 : .2) * Math.sin(u * 3.1) + .015, 120, 4), brush, 3, 7.5, -48);
     const rock = solid(.95, .4);
-    for (const [x, z, h, r] of [[-34, -60, 17, 15], [-17, -72, 25, 14], [30, -66, 20, 17], [47, -58, 12, 14], [10, -82, 14, 20], [-52, -52, 11, 15]]) {
+    for (const [x, z, h, r] of [[-34, -60, 17, 15], [-17, -72, 25, 14], [30, -66, 20, 17], [47, -58, 12, 14], [10, -82, 14, 20], [-52, -52, 11, 15],
+      [66, -36, 22, 16], [82, -14, 15, 17], [74, 12, 24, 16], [-68, -30, 21, 16], [-80, -6, 16, 18], [-72, 20, 23, 16]]) {
       const g = new THREE.ConeGeometry(r, h, 9, 6), a = g.attributes.position;
       for (let i = 0; i < a.count; i++) { const y = a.getY(i) / h + .5; if (y < .99) { a.setX(i, a.getX(i) * (1 + Math.sin(i * 7.3) * .16)); a.setZ(i, a.getZ(i) * (1 + Math.cos(i * 5.1) * .16)); } }
       add(g, rock, x, h / 2 - 5, z);
@@ -45,7 +61,8 @@ export class Stage {
       for (let y = -.4, i = 0; y < h; i++) { const l = .7 + Math.sin(i * 3 + x) * .12; const m = add(new THREE.CylinderGeometry(r * .92, r, l * .96, 8), bamboo, x + y * .03, y + l / 2, z); m.rotation.z = -.03; y += l; }
       for (let i = 0; i < 9; i++) { const y = h * (.45 + Math.random() * .6), s = Math.random() < .5 ? -1 : 1, d = .5 + Math.random() * .6; add(stroke(u => V(s * u * d, -u * u * d * .55, (Math.random() < 0 ? 1 : 0)), u => .045 * Math.sin(u * 2.9 + .15), 10, 4), leaf, x + y * .03, y, z); }
     };
-    for (const [x, z, h, r] of [[-5.6, -5.2, 6, .08], [-6.5, -4.4, 7, .1], [-4.7, -7, 6.5, .07], [6.2, -5.4, 7, .1], [7.2, -4.6, 6, .08], [5.2, -7.4, 7, .075], [8.3, -6, 7, .09], [-8, -6, 7, .09]]) cane(x, z, h, r);
+    for (const [x, z, h, r] of [[-5.6, -5.2, 6, .08], [-6.5, -4.4, 7, .1], [-4.7, -7, 6.5, .07], [6.2, -5.4, 7, .1], [7.2, -4.6, 6, .08], [5.2, -7.4, 7, .075], [8.3, -6, 7, .09], [-8, -6, 7, .09],
+      [8.6, -2.6, 7, .1], [9.6, -.4, 6, .08], [9.2, 2.2, 7, .09], [-8.8, -2.4, 7, .1], [-9.8, 0, 6, .08], [-9.2, 2.4, 7, .09]]) cane(x, z, h, r);
   }
 
   effects() {
@@ -66,9 +83,11 @@ export class Stage {
     this.me?.dispose(); this.foe?.dispose();
     this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1);
     this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = 0; this.tension = this.lean = this.back = 0; this.ending = null;
+    this.shot = 'side'; this.shotTime = 0; this.eye = { ...SHOTS.side };
   }
 
   // ---- called by the game -----------------------------------------------------------------
+  film(name) { if (this.calm) return; if (typeof name === 'number') name = REEL[name % REEL.length]; if (name !== this.shot) { this.shot = name; this.shotTime = 0; } }
   // One fighter hits the other. The blow lands at once: the player's hand has already hit the pad.
   strike(by, power) {
     const from = this[by], to = this[by === 'me' ? 'foe' : 'me'], light = ['jab', 'cross', 'body', 'kick'];
@@ -147,13 +166,17 @@ export class Stage {
     // Follow whoever is thrown, and step back at the end to see both.
     const thrown = this.ending ? (this.ending === 'me' ? .75 : -.75) : this.foe.name === 'launched' && this.foe.busy ? .5 : 0;
     this.lean += (thrown - this.lean) * (1 - fade(130)); this.back += ((this.ending ? .22 : 0) - this.back) * (1 - fade(500));
-    const span = 4.6, near = Math.max(4.35, span / (2 * Math.tan(18 * Math.PI / 180) * this.camera.aspect));
-    const a = (this.calm ? 0 : Math.sin(now / 3700) * .16) - this.turn * .62 - this.tension * .16, far = near * (1 + this.back - this.zoom * .8 - this.tension * .05);
+    // Swing to the current angle, then keep travelling slowly.
+    const goal = SHOTS[this.ending ? 'side' : this.shot], e = this.eye, soft = 1 - fade(this.look.swing); this.shotTime += dt / 1000;
+    for (const k of ['y', 'far', 'roll']) e[k] += (goal[k] - e[k]) * soft;
+    e.a += ((goal.a + goal.move * Math.min(8, this.shotTime)) * this.look.angle - e.a) * soft;
+    const span = 4.6 * (.62 + .38 * Math.cos(e.a)), near = Math.max(4.1, span / (2 * Math.tan(18 * Math.PI / 180) * this.camera.aspect));
+    const a = clamp(e.a + this.turn * (e.a > .1 ? -.62 : .62), -1.15, 1.15), far = near * e.far * (1 + this.back - this.zoom * .8 - this.tension * .05);
     const middle = V(this.drift * .75, 1.17 + this.zoom * .5, 0); if (this.focus) middle.lerp(V(this.focus.x, middle.y, 0), clamp(this.zoom * 1.4, 0, .5));
     middle.x += this.lean;
-    this.camera.position.set(middle.x + Math.sin(a) * far, middle.y + .12 - this.zoom * .9 - this.tension * .25, Math.cos(a) * far);
+    this.camera.position.set(middle.x + Math.sin(a) * far, e.y - this.zoom * .9, Math.cos(a) * far);
     this.camera.position.x += Math.sin(now * .09) * this.shake; this.camera.position.y = Math.max(.25, this.camera.position.y + Math.cos(now * .071) * this.shake);
-    this.camera.lookAt(middle); this.camera.rotateZ(this.zoom * .18 * (this.count % 2 ? 1 : -1)); this.camera.updateMatrixWorld();
+    this.camera.lookAt(middle); this.camera.rotateZ(e.roll + this.zoom * .18 * (this.count % 2 ? 1 : -1)); this.camera.updateMatrixWorld();
 
     const U = this.ink.uniforms;
     if (this.focus) { const f = this.focus.clone().project(this.camera); U.focus.value.set((f.x * .5 + .5) * this.w, (f.y * .5 + .5) * this.h); }
