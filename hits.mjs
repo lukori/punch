@@ -7,8 +7,11 @@ export const DEFAULTS = {
   tiltQuiet: 180,   // ms the ball must be still before the next hit counts (it bounces for
                     // about 550 ms after a real hit, with pauses of up to 134 ms)
   bodyPower: 700,   // jolt needed for a hit, 1000 = 1 g; higher = less sensitive
-  bodyLock: 180,    // ms after a hit in which the motion sensor is ignored
+  bodyLock: 260,    // ms after a hit in which the motion sensor is ignored (the pad shakes
+                    // again 180-220 ms after a real hit)
 };
+
+const CLOCK_WINDOW = 600;   // ms
 
 export class HitDetector {
   constructor(params = {}, onHit = () => {}, onRaw = () => {}) {
@@ -22,7 +25,8 @@ export class HitDetector {
 
   reset() {
     this.prev = null;
-    this.offset = Infinity;
+    this.offset = 0;
+    this.recent = [];
     this.lastMs = 0;
     this.lastHit = -Infinity;
     this.lastEdge = {};
@@ -44,8 +48,11 @@ export class HitDetector {
     const ms = edge ? n[1] : n[0];
     if (ms < this.lastMs - 1000) this.reset();            // micro:bit restarted
     this.lastMs = Math.max(ms, this.lastMs);
-    // The fastest delivery seen is the best clock match; creep up to follow drift.
-    this.offset = Math.min(this.offset + 0.01, now - ms);
+    // The fastest recent delivery is the best clock match. Only recent: the micro:bit's clock
+    // was measured running 1.2% slow, which is 11 ms of error for every second that passes.
+    this.recent.push({ now, gap: now - ms });
+    while (this.recent[0].now < now - CLOCK_WINDOW) this.recent.shift();
+    this.offset = Math.min(...this.recent.map(r => r.gap));
 
     if (edge) {
       this.onRaw({ src: 'tilt', ms, pin: p[1], edges: n[2] });

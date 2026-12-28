@@ -24,7 +24,7 @@ Run `python3 server.py`, then open
 | damage / penalty | 9 / 7 (penalty was 12) | per full bar, to the opponent / to you |
 | counter | 2 (was 4) | cost of a hit where there is no note; without it, hitting non-stop always won |
 | bodyPower | 700 | jolt needed for a hit (1000 = 1 g) |
-| bodyLock | 180 ms | ignored after a hit |
+| bodyLock | 260 ms (was 180, every hit counted twice) | ignored after a hit |
 
 The warm-up measures how late your hits arrive and corrects for it, separately for each input.
 During a fight a constant delay keeps being corrected, half of it after each round.
