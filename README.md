@@ -5,7 +5,8 @@ As you keep time well, helps are removed (first the notes on screen, then the me
 until the rhythm is only in your head.
 
 Run `python3 server.py`, then open
-- http://localhost:8765/game - the game (`?debug` adds live numbers, tuning buttons and a log)
+- http://localhost:8765/fight - the 3D ink fight: training, then a real fight on a steady 4
+- http://localhost:8765/game - the first 2D game, kept as it was (`?debug` adds live numbers, tuning buttons and a log)
 - http://localhost:8765 - hit monitor, for tuning the sensor
 
 ## Files
@@ -31,9 +32,23 @@ During a fight a constant delay keeps being corrected, half of it after each rou
 Opponents run at 66 / 76 / 86 BPM (was 75 / 86 / 96).
 The last session's timing is saved in `logs/last.txt`.
 
+# The 3D fight (`/fight`)
+
+Training is six rounds of call and answer: steady 4, then bars with a silence, then steady 4 again.
+The fight is one hit on every beat. Every 4th in a row is heavy, every 8th a finisher. One missed beat: the rival gets
+ready. Two: he hits on every beat you miss. The first hit back on the beat blocks, the next ones punch again.
+After 16 in a row the sound and dots drop out for every second bar, and hits there count double.
+
+- `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
+- `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page
+- The ink shader is shared with Portals (`space/ink.mjs`)
+
+`/fight?debug` tuning: good 200 ms, light 0.6 / heavy 1.6 / finisher 3.6 (damage out of 100), hurt 7, soloAfter 16,
+tempo 1, boil 10, fringe 0.7.
+
 # Portals (second game, experiment)
 
-http://localhost:8765/space - a pixel, black-and-white flight between black holes, on the same controller.
+http://localhost:8765/space - a black-and-white flight between black holes, on the same controller.
 The ship flies up to a hole and waits. A hit on the beat shoots it through; without hits it hovers in place.
 Longer gaps in the rhythm mean longer flights with a loop or a spiral. Every 16 jumps in a row the universe
 inverts, and after 16 the metronome fades out. Better playing brings new rhythms (`RHYTHMS` in `space/voyage.mjs`).

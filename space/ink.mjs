@@ -15,15 +15,15 @@ const NOISE = `
 
 // ---- materials ---------------------------------------------------------------------------
 // albedo 0 = always black, 1 = white in the light. facets = 1 draws a line at every fold.
-const solid = (albedo, code, facets = 0, hero = 0) => new THREE.ShaderMaterial({
-  side: THREE.DoubleSide, uniforms: { albedo: { value: albedo }, code: { value: code }, facets: { value: facets }, hero: { value: hero } },
+const solid = (albedo, code, facets = 0, hero = 0, red = 0) => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: { albedo: { value: albedo }, code: { value: code }, facets: { value: facets }, hero: { value: hero }, red: { value: red } },
   vertexShader: 'varying vec3 o, v; void main(){ o = position; vec4 p = vec4(position,1.);\n#ifdef USE_INSTANCING\n p = instanceMatrix*p;\n#endif\n p = modelViewMatrix*p; v = p.xyz; gl_Position = projectionMatrix*p; }',
-  fragmentShader: `varying vec3 o, v; uniform float albedo, code, facets, hero;
+  fragmentShader: `varying vec3 o, v; uniform float albedo, code, facets, hero, red;
     void main(){
       vec3 n = normalize(cross(dFdx(v), dFdy(v))), f = normalize(cross(dFdx(o), dFdy(o)));
       float light = smoothstep(-.3, .62, dot(n, normalize(vec3(-.45,.75,.5))));
       float fold = fract(dot(f, vec3(3.1,5.7,9.3))*.37)*.5;
-      gl_FragColor = vec4(light*albedo, code + fold*facets, hero, 1.); }` });
+      gl_FragColor = vec4(light*albedo, code + fold*facets, hero, 1. - red*.5); }` });
 // Black with a few white scratches where the brush ran dry, following the stroke.
 const brush = new THREE.ShaderMaterial({
   side: THREE.DoubleSide, uniforms: { seed: { value: 0 } },
@@ -82,6 +82,7 @@ const INK = `
     float l = paper(px - off), r = paper(px + off);
     if (invert > .5) { l = 1.-l; r = 1.-r; }
     vec3 ink = vec3(.035,.035,.04), sheet = vec3(.94,.935,.915);
+    if (at(px).a < .75) sheet = vec3(.86,.13,.09);                              // red cloth, used in the fight
     gl_FragColor = vec4(mix(ink, sheet, vec3(l, r, r)), 1.); }`;
 
 // ---- shapes ------------------------------------------------------------------------------
@@ -431,3 +432,6 @@ export class World {
     this.renderer.setRenderTarget(null); this.renderer.render(this.screen, this.flat);
   }
 }
+
+// Shared with the fight game.
+export { solid, brush, stroke, INK };

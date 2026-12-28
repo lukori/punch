@@ -13,8 +13,9 @@ ROOT = Path(__file__).parent
 FILES = {'/': ('index.html', 'text/html'), '/game': ('game.html', 'text/html')}
 FILES.update({'/' + n: (n, 'text/javascript') for n in (
     'hits.mjs', 'rhythm.mjs', 'input.mjs', 'sound.mjs', 'fighters.mjs',
-    'space/voyage.mjs', 'space/world.mjs', 'space/ink.mjs', 'vendor/three.module.js')})
+    'space/voyage.mjs', 'space/world.mjs', 'space/ink.mjs', 'fight/bout.mjs', 'fight/lesson.mjs', 'fight/figure.mjs', 'fight/stage.mjs', 'vendor/three.module.js')})
 FILES['/space'] = ('space/index.html', 'text/html')
+FILES['/fight'] = ('fight/index.html', 'text/html')
 FILES['/space-pixel'] = ('space/pixel.html', 'text/html')
 OFF = '!off'          # sent when the micro:bit is not connected
 clients = set()
