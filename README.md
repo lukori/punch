@@ -45,7 +45,8 @@ After 16 in a row the sound and dots drop out for every second bar, and hits the
   A missed beat switches to a low angle on the rival. In training the camera faces whoever is hitting. `angle` 1 scales all
   angles; `?angle=0.1` is almost the old side view
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
-- The rhythm line stands in the middle of the screen in both games (it was at x = 62, on the left)
+- The rhythm line stands in the middle of the screen in both games, with the ring of "now" at half height and an empty line below
+  (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
 - The ink shader is shared with Portals (`space/ink.mjs`)
 
 `/fight?debug` tuning: good 200 ms, light 0.6 / heavy 1.6 / finisher 3.6 (damage out of 100), hurt 7, soloAfter 16,

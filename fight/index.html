@@ -239,8 +239,8 @@
   const write = (s, x, y, size, color = INK, align = 'center') => { g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = Math.max(5, size * .22); g.strokeStyle = PAPER; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); };
 
   function thread(now, start, beat, drops, plain) {
-    const x = W / 2, y = H - 92, per = (H - 250) / 4, top = 130;
-    const line = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let yy = top; yy < y; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
+    const x = W / 2, y = H / 2, top = 130, end = H - 62, per = (y - top) / 3.2;     // the ring of "now" is in the middle, the line goes on empty below it
+    const line = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let yy = top; yy < end; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
     g.lineJoin = g.lineCap = 'round'; line(PAPER, 9); line(INK, 2.5);
     const first = Math.ceil((now - start) / beat);
     for (let b = first; b < first + 5; b++) {
@@ -248,7 +248,7 @@
       for (const [c, l] of [[PAPER, 8], [INK, 3]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(x - half, yy + wob(b) * 2); g.lineTo(x + half, yy - wob(b + 5) * 2); g.stroke(); }
     }
     for (const d of drops) {
-      const yy = y - (d.t - now) / beat * per; if (yy < top || yy > y + 30) continue;
+      const yy = y - (d.t - now) / beat * per; if (yy < top || yy > y + 12) continue;
       blob(x, yy, d.strong ? 18 : 13, d.t); g.lineWidth = 6; g.strokeStyle = PAPER; g.stroke(); g.fillStyle = d.color ?? INK; g.fill();
     }
     const age = ((now - start) / beat % 1 + 1) % 1, hit = now - flash < 140, bad = now - wrong < 180;
@@ -290,7 +290,7 @@
     const wait = mode === 'warmup' ? -beats : (resumeAt - now) / base.beat, count = 4 - Math.floor(wait), title = wait > 0 ? (count > 0 ? String(count) : '') : mode === 'warmup' ? 'מכה אחת על כל תקתוק' : mode === 'fight' ? (solo ? 'עכשיו הקצב רק בפנים' : '')
       : lesson.at(now).phase === 'call' ? `להקשיב: ${LESSON[Math.min(LESSON.length - 1, lesson.at(now).k)].say}` : 'עכשיו אתם';
     write(title, W / 2, mode === 'fight' ? 112 : 52, wait > 0 ? 60 : Math.min(34, W / 18), mode === 'lesson' && wait <= 0 && lesson.at(now).phase === 'call' ? RED : INK);
-    if (note && now < note.until) { const u = Math.min(1, (now - note.from) / 90); write(note.text, W / 2, H * .22, Math.min(46, W / 13) * (1.5 - u * .5), note.color); }
+    if (note && now < note.until) { const u = Math.min(1, (now - note.from) / 90); write(note.text, W / 2, H * .5 + 105, Math.min(46, W / 13) * (1.5 - u * .5), note.color); }
   }
 
   // ---- every frame --------------------------------------------------------------------------

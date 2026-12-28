@@ -149,8 +149,8 @@
       for (let a = 0; a <= 14; a++) { const t = a / 14 * Math.PI * 2, q = r * (1 + wob(id + a % 14) * 0.09); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
       g.closePath();
     };
-    const x = w / 2, y = h - 96, perBeat = (h - 170) / 4;
-    const thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < y; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
+    const x = w / 2, y = h / 2, end = h - 62, perBeat = (y - 24) / 3.2;     // the ring of "now" is in the middle, the line goes on empty below it
+    const thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < end; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
     g.lineJoin = g.lineCap = 'round'; thread(paper, 9); thread(ink, 2.5);
     const first = Math.ceil((now - trip.start) / trip.beat);
     for (let b = first; b < first + 5; b++) {           // plain beats, so the empty places are felt too
@@ -160,7 +160,7 @@
     }
     for (const n of trip.upcoming()) {
       const yy = y - (n.t - now) / trip.beat * perBeat;
-      if (yy < 24 || yy > y + 40) continue;
+      if (yy < 24 || yy > y + 12) continue;
       blob(x, yy, 14, n.t); g.lineWidth = 6; g.strokeStyle = paper; g.stroke(); g.fillStyle = ink; g.fill();
     }
     const age = ((now - trip.start) / trip.beat % 1 + 1) % 1, hit = now - flash < 140, bad = now - wrong < 180;
