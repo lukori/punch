@@ -61,14 +61,16 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
-- The look is in `fight/look.mjs`, in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky
+- Two looks in `fight/look.mjs`, on the same figures and motion. The game opens in black and white (paper, ink, red); the small dot at the top right
+  switches at any moment: red = go to color, black = go back (`stage.dress`, `?color=1` opens in color). `INKS` = the tones in ink.
+  The color look is in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky
   of flowing layers, warm behind the player and cold behind the rival. `COLORS` = every colour in light and shade, `SKIES` = a sky for each rival.
   The great blow turns to two shadows on red for a moment. Ink drops stay on the floor (up to 70). A device slower than about 40 fps gets a
-  smaller picture by itself. `fringe` 0.3 (was 0.7). Portals keeps the ink look (only the brush strokes are shared, `space/ink.mjs`).
+  smaller picture by itself. `fringe` is 0.43 of its value in color. Portals keeps the ink look (only the brush strokes are shared, `space/ink.mjs`).
   Earlier looks: `checkpoint-punch-motion` (ink, new motion), `checkpoint-punch-new-look` (ink, old motion), `checkpoint-line-and-hollow-drops`
 
 `/punch?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
-finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.3.
+finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.
 
 Sound: `fight/impact.mjs` builds every blow from layers (crack, slap, body, sub, old-arcade grit, tail), three takes of each,
 computed once while the menu shows. Nothing is a recording. `volume` 0.9. The old simple blows are still in `sound.mjs` (2D game).

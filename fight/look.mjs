@@ -1,4 +1,7 @@
-// The look of the fight: painted animation. Flat colour in two tones, thin dark lines, and a sky of flowing layers,
+// The fight has two looks on the same figures and the same motion, switched at any moment by light.ink:
+//   ink    paper, black and red, dry brush. The data is: red = tone, blue = a fighter, alpha .5 = red cloth, else 1 .. .76 = diluted.
+//   color  painted animation, described here:
+// Painted animation. Flat colour in two tones, thin dark lines, and a sky of flowing layers,
 // warm behind the player and cold behind the rival, so each of them stands out.
 // The scene is first drawn as data, then PAINT gives it colour, lines and sky, then FINISH cleans the edges.
 //   red = how lit (0 shade .. .8 light, 1 = the bright edge), green = which surface (a line is drawn where it changes),
@@ -19,6 +22,11 @@ export const COLORS = {
   eye: ['#5fd8ff', '#5fd8ff'], stone: ['#e9b87c', '#7d4a52'], step: ['#b9714e', '#43303f'], leaf: ['#2f7a72', '#123f48'], cane: ['#7fae7c', '#2c6564'], moss: ['#2f6e62', '#123c42'],
   hillWarm: ['#e8653a', '#8e2030'], hillCool: ['#3d9c9c', '#12495a'], hillGold: ['#f3a64c', '#c04a35'], tower: ['#a03a35', '#4a1f33'], disc: ['#ffe9a8', '#ffe9a8'], flash: ['#fff3d6', '#fff3d6'], blood: ['#c81e1c', '#c81e1c'],
 };
+// The same materials in ink: tone in the light, in the shade, bright edge, red cloth.
+const BLACK = [.3, .02, .66], WHITE = [1, .5], CLOTH = [1, .3, 0, 1], INKS = {
+  suit: BLACK, pants: BLACK, cloak: BLACK, skin: BLACK, cream: WHITE, sky: WHITE, pale: WHITE, red: CLOTH, wine: CLOTH, dark: [.12, 0, .5], straw: [1, .1], eye: [1, 1],
+  stone: [1, .13], step: [1, .3], moss: [.05, 0], hillWarm: [.84, .06], hillCool: [.84, .06], hillGold: [.84, .06], tower: [.8, .1], cane: [.95, .1], flash: [1, 1],
+};
 const NAMES = Object.keys(COLORS), rgb = h => V(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)), COUNT = NAMES.length;
 const index = name => { const i = NAMES.indexOf(name); if (i < 0) throw new Error('no colour ' + name); return i / 255; };
 // Three skies, one for each rival: warm deep, warm bright, cold deep, cold bright, gold.
@@ -31,15 +39,15 @@ export const SKIES = [
 // Shared by every material. light = the main one, sun = the one from behind that draws a bright rim.
 export const light = {
   light: { value: V(-.5, 1, .62).normalize() }, sun: { value: V(.55, .5, -.75).normalize() },
-  shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, time: { value: 0 },
+  shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, time: { value: 0 }, ink: { value: 1 },
 };
 
 // color: a name in COLORS. glow: 1 = always lit. rim: how strongly the sun behind catches the edge. grain: flowing layers, for stone and hills.
 // far: 0 = full ink, 1 = nearly gone. mist: height under which a mountain melts into the paper.
-export function matter({ color = 'ink', glow = 0, rim = 0, code = .1, hero = 0, far = 0, mist = 0, folds = 0, grain = 0 }) {
+export function matter({ color = 'ink', glow = 0, rim = 0, code = .1, hero = 0, far = 0, mist = 0, folds = 0, grain = 0, ink = INKS[color] ?? [1, .2], inkFar = far }) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { ...light, paint: { value: index(color) + hero * 128 / 255 }, glow: { value: glow }, grain: { value: grain }, rim: { value: rim }, code: { value: code }, far: { value: far }, mist: { value: mist }, folds: { value: folds } },
+    uniforms: { ...light, paint: { value: index(color) + hero * 128 / 255 }, glow: { value: glow }, grain: { value: grain }, tones: { value: new THREE.Vector4(ink[0], ink[1], ink[2] ?? 0, ink[3] ?? 0) }, inkFar: { value: inkFar }, hero: { value: hero }, rim: { value: rim }, code: { value: code }, far: { value: far }, mist: { value: mist }, folds: { value: folds } },
     vertexShader: `attribute float tag; varying vec3 n, w, o; varying float t;
       void main(){ vec4 p = vec4(position, 1.); vec3 m = normal; o = position; t = tag;
       #ifdef USE_INSTANCING
@@ -47,7 +55,7 @@ export function matter({ color = 'ink', glow = 0, rim = 0, code = .1, hero = 0, 
       #endif
         w = (modelMatrix*p).xyz; n = (vec4(normalMatrix*m, 0.)*viewMatrix).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.); }`,
     fragmentShader: `varying vec3 n, w, o; varying float t; uniform vec3 light, sun; uniform sampler2D shadowMap; uniform mat4 shadowMatrix;
-      uniform float paint, glow, grain, rim, code, far, mist, folds; ${NOISE}
+      uniform vec4 tones; uniform float ink, inkFar, hero, paint, glow, grain, rim, code, far, mist, folds; ${NOISE}
       float shade(vec3 at){
         vec3 s = (shadowMatrix*vec4(at, 1.)).xyz; if (s.x < 0. || s.x > 1. || s.y < 0. || s.y > 1. || s.z > 1.) return 0.;
         float d = 0.; for (int i = 0; i < 4; i++) { vec2 k = vec2(float(i & 1) - .5, float(i >> 1) - .5)*1.6/1024.; d += step(texture2D(shadowMap, s.xy + k).r + .0025, s.z); }
@@ -57,6 +65,10 @@ export function matter({ color = 'ink', glow = 0, rim = 0, code = .1, hero = 0, 
         if (folds > 0.) N = normalize(N + folds*vec3(sin(w.y*46. + w.x*17.), 0., cos(w.y*39. + w.x*21.)));
         float day = smoothstep(-.06, .34, dot(N, light))*(1. - shade(w + N*.025));
         float side = 1. - dot(N, E), edge = smoothstep(.2, .36, side)*(1. - smoothstep(.5, .66, side))*smoothstep(.0, .4, dot(N, sun));     // a little inside the outline
+        if (ink > .5) {
+          float a = max(mix(tones.y, tones.x, day), tones.z*edge), b = inkFar;
+          if (mist > 0.) { float up = smoothstep(0., mist, w.y); b = mix(1., inkFar, up); a = mix(1., a, up); }
+          gl_FragColor = vec4(a, code + t, hero, tones.w > .5 ? .5 : 1. - b*.24); return; }
         float tone = max(day, glow)*.8, thin = far; if (rim*edge > .3) tone = 1.;
         if (mist > 0.) { float up = smoothstep(0., mist, w.y); thin = mix(1., far, up); }
         if (grain > 0.) { vec2 q = w.xz*.55 + vec2(0., w.y*.9); q += vec2(noise(q*.9), noise(q*.9 + 9.))*1.7;
@@ -68,13 +80,50 @@ export const line = (far = 0) => new THREE.ShaderMaterial({
   side: THREE.DoubleSide, uniforms: { seed: brush.uniforms.seed, far: { value: far } }, vertexShader: brush.vertexShader,
   fragmentShader: brush.fragmentShader.replace('uniform float seed;', 'uniform float seed, far;').replace(/, 1\.\); \}\s*$/, ', 1. - far*.24); }') });
 // Leaves: many at once, moving a little in the wind.
-export const leaf = (far = 0, color = 'leaf') => new THREE.ShaderMaterial({
-  side: THREE.DoubleSide, uniforms: { time: light.time, far: { value: far }, paint: { value: index(color) } },
+export const leaf = (far = 0, color = 'leaf', inkFar = far) => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: { time: light.time, ink: light.ink, inkFar: { value: inkFar }, far: { value: far }, paint: { value: index(color) } },
   vertexShader: `uniform float time; varying float k0; void main(){ k0 = fract(instanceMatrix[3].x*7.3 + instanceMatrix[3].y*3.1); vec4 w = modelMatrix*instanceMatrix*vec4(position, 1.);
     float k = position.x; w.y += sin(time*1.9 + w.x*1.7 + w.z)*.05*k; w.x += sin(time*1.3 + w.y*.8)*.045*k; gl_Position = projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: 'uniform float far, paint; varying float k0; void main(){ gl_FragColor = vec4(k0*.8, .5, paint, 1. - far*.24); }' });
+  fragmentShader: 'uniform float far, paint, ink, inkFar; varying float k0; void main(){ gl_FragColor = ink > .5 ? vec4(0., .5, 0., 1. - inkFar*.24) : vec4(k0*.8, .5, paint, 1. - far*.24); }' });
 
 const FLAT = 'varying vec2 p; void main(){ p = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const INK = `
+  varying vec2 p; uniform sampler2D map; uniform vec2 res, focus; uniform float seed, unit, invert, burst; ${NOISE}
+  vec4 at(vec2 q){ return texture2D(map, clamp(q/res, 0., 1.)); }
+  float thin(float a){ return a < .7 ? 0. : clamp((1. - a)/.24, 0., 1.); }
+  // x = is there a line here, y = how diluted: a line belongs to the nearer, darker side.
+  vec2 fold(vec2 q, float w, vec4 c){
+    vec4 a = at(q + vec2(w,0.)), b = at(q - vec2(w,0.)), d = at(q + vec2(0.,w)), e = at(q - vec2(0.,w));
+    float on = step(.03, max(max(abs(c.g-a.g), abs(c.g-b.g)), max(abs(c.g-d.g), abs(c.g-e.g))));
+    return vec2(on, min(thin(c.a), min(min(thin(a.a), thin(b.a)), min(thin(d.a), thin(e.a))))); }
+  vec3 paint(vec2 px){
+    vec2 u = px/unit;
+    vec2 wob = vec2(noise(u/34. + seed*3.1), noise(u/34. + seed*5.3 + 40.)) - .5;
+    vec4 c = at(px); float body = step(.5, c.b);
+    vec2 q = px + wob*unit*mix(3.8, 2.2, body);
+    c = at(q); body = step(.5, c.b);
+    vec3 ink = vec3(.035,.035,.04), sheet = vec3(.94,.935,.915)*(1. - .035*noise(u*.9)*noise(u*.13 + 7.)), col;
+    float a = .9 + c.g*5.; vec2 d = vec2(cos(a), sin(a)), s = q/unit;
+    float streak = noise(vec2(dot(s,d)/46., dot(s,vec2(-d.y,d.x))/2.3) + seed)*.7 + noise(vec2(dot(s,d)/18., dot(s,vec2(-d.y,d.x))/1.1) + seed*2.)*.3;
+    if (c.a < .7) {                                                              // red cloth: light, a deeper red, then ink
+      col = mix(vec3(.55,.055,.05), vec3(.88,.135,.095), smoothstep(-.05, .05, c.r - (streak*.34 + .42)));
+      col = mix(ink, col, smoothstep(-.05, .05, c.r - (streak*.42 + .02)));
+    } else col = mix(mix(ink, sheet, thin(c.a)*.86), sheet, smoothstep(-.05, .05, c.r - (streak*.72 + .14)));
+    vec2 f1 = fold(q, unit*mix(.55 + .8*noise(u/22. + seed), .85 + 1.15*noise(u/26. + seed), body), c);
+    col = mix(col, mix(ink, sheet, f1.y*.86), f1.x);                             // contour, thick and thin
+    vec2 q2 = px + (vec2(noise(u/55. + seed*7.7), noise(u/55. + seed*9.1 + 80.)) - .5)*unit*13.;
+    vec4 c2 = at(q2); vec2 f2 = fold(q2, unit*.5, c2);
+    if (body < .5) col = mix(col, mix(ink, sheet, f2.y*.86), f2.x*step(.5, noise(u/16. + seed*4.))*(1. - step(.5, c2.b)));      // a loose second line, only behind the fighters
+    if (body < .5) for (int i = 0; i < 8; i++) { float k = float(i)*.785; if (at(q + vec2(cos(k),sin(k))*unit*3.4).b > .5) col = sheet; }   // blank paper around a fighter
+    vec2 f = px - focus; float r = length(f)/res.y;
+    float ray = noise(normalize(f)*17. + seed*11.)*.65 + noise(normalize(f)*46. + seed*5.)*.35;
+    if (body < .5) col = mix(col, ink, smoothstep(0., .03, ray - 1.02 + burst*.57*smoothstep(.14, .8, r)));      // rays of a hit pass behind the fighters
+    return col;
+  }
+  void main(){
+    vec3 c = paint(p*res);
+    if (invert > .5 && c.r - c.g < .3) c = vec3(.975,.97,.955) - c;           // black and white change places, red stays red
+    gl_FragColor = vec4(c, 1.); }`;
 const PAINT = `
   varying vec2 p; uniform sampler2D map; uniform vec2 res, focus; uniform float seed, unit, invert, burst, time, surge; uniform mat4 look;
   uniform vec3 lights[${COUNT}], shades[${COUNT}], heaven[5]; ${NOISE}
@@ -145,7 +194,7 @@ export class Painter {
     const quad = (fragmentShader, uniforms) => { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: FLAT, fragmentShader, depthTest: false })); m.frustumCulled = false; s.add(m); return s; };
     this.uniforms = { map: { value: this.data.texture }, time: light.time, surge: { value: 0 }, look: { value: new THREE.Matrix4() }, heaven: { value: SKIES[0] },
       lights: { value: NAMES.map(n => rgb(COLORS[n][0])) }, shades: { value: NAMES.map(n => rgb(COLORS[n][1])) }, res: { value: new THREE.Vector2() }, focus: { value: new THREE.Vector2() }, seed: { value: 0 }, unit: { value: 1 }, invert: { value: 0 }, fringe: { value: 0 }, burst: { value: 0 } };
-    this.ink = quad(PAINT, this.uniforms); this.smooth = quad(FINISH, { map: { value: this.painted.texture }, res: this.uniforms.res, unit: this.uniforms.unit, fringe: this.uniforms.fringe }); this.flat = new THREE.Camera();
+    this.ink = quad(INK, this.uniforms); this.color = quad(PAINT, this.uniforms); this.smooth = quad(FINISH, { map: { value: this.painted.texture }, res: this.uniforms.res, unit: this.uniforms.unit, fringe: this.uniforms.fringe }); this.flat = new THREE.Camera();
   }
   resize(w, h) {
     this.size = [w, h]; this.quality ??= 1; const k = Math.min(devicePixelRatio, 1200 / h) * this.quality; this.w = Math.round(w * k); this.h = Math.round(h * k);
@@ -167,7 +216,7 @@ export class Painter {
     scene.overrideMaterial = this.dark; r.setRenderTarget(this.shadow); r.render(scene, e); scene.overrideMaterial = null;
     r.setRenderTarget(this.data); r.render(scene, camera);
     this.uniforms.look.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); this.flat.position.copy(camera.position);
-    r.setRenderTarget(this.painted); r.render(this.ink, this.flat);
+    r.setRenderTarget(this.painted); r.render(light.ink.value ? this.ink : this.color, this.flat);
     r.setRenderTarget(null); r.render(this.smooth, this.flat);
   }
 }

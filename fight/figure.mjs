@@ -1,7 +1,7 @@
 // A fighter: a skeleton moved by poses, with limbs that stretch as far as the hand or foot has to go.
 // Local space: facing +x, feet at y = 0, about 1.9 tall. +z is the side near the camera.
 import * as THREE from '../vendor/three.module.js';
-import { matter, loft, join } from './look.mjs';
+import { light, matter, loft, join } from './look.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const ARM = 0.37, LEG = 0.54;
@@ -240,6 +240,13 @@ export class Figure {
     if (me) this.ribbons.push([new Cape(scene, cloak(.93), 12, 1.4, u => .085 + .13 * Math.sin(u * 2.3), 3), 'back'], [new Ribbon(scene, white(.66), 12, 1, thin(.058)), 'nape'], [new Ribbon(scene, white(.76), 10, .8, thin(.046)), 'nape'], [new Ribbon(scene, sash(.86), 7, .42, thin(.034)), 'belt']);
     else this.ribbons.push([new Ribbon(scene, dark(.66), 9, .66, thin(.046)), 'belt'], [new Ribbon(scene, dark(.74), 8, .5, thin(.04)), 'belt']);
     if (look === 1) this.ribbons.push([new Ribbon(scene, dark(.9), 14, 1, u => .05 * (1 - u * .5) * (.75 + .35 * Math.abs(Math.sin(u * 19)))), 'nape']);
+    this.dress();
+  }
+  // Some of the player's clothes and the details of the face exist only in color.
+  dress() {
+    if (this.look !== 'me') return; const color = !light.ink.value;
+    for (const n of ['cowl', 'skirt', 'eyes', 'face']) this.part[n].visible = color;
+    this.ribbons[0][0].mesh.visible = color;
   }
   // Torso rings, smoothly between the given ones.
   along(keys) {
@@ -263,7 +270,7 @@ export class Figure {
       for (let i = 0; i < 22; i++) { const a = i / 22, r = i % 3 - 1; spike(hair, .045 - a * .15, .1 + Math.sin(a * 2.6) * .035 - a * .05, r * .046, [r * .5, 0, .25 + a * 1.75], .1 + (i % 4) * .018, .05, (i % 3) * .035); }
       const face = []; for (const s of [1, -1]) face.push([ball, { at: [.09, .036, .038 * s], turn: [.3 * s, -.35 * s, -.3], size: [.012, .0065, .028] }]);
       face.push([ball, { at: [.09, -.062, 0], size: [.006, .003, .018] }]);
-      add('skin', join(skin), paint('skin', 0)(.62)); add('hair', join(hair), dark(.72)); add('light', join(other), white(.3)); add('eyes', join(eyes), matter({ color: 'eye', glow: 1, code: .45, hero })); add('face', join(face), dark(.4)); return;
+      add('skin', join(skin), paint('skin', 0)(.62)); add('hair', join(hair), matter({ color: 'dark', rim: .4, code: .72, hero, ink: [.3, .02, .66] })); add('light', join(other), white(.3)); add('eyes', join(eyes), matter({ color: 'eye', glow: 1, code: .45, hero })); add('face', join(face), dark(.4)); return;
     }
     for (const s of [1, -1]) {
       other.push([ball, { at: [.084, .024, .039 * s], turn: [0, -.4 * s, .12], size: [.009, .0085, .019] }], [ball, { at: [.096, .05, .039 * s], turn: [.35 * s, -.35 * s, -.38], size: [.011, .0085, .03] }]);
