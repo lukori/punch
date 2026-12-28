@@ -5,7 +5,7 @@ As you keep time well, helps are removed (first the notes on screen, then the me
 until the rhythm is only in your head.
 
 Run `python3 server.py`, then open
-- http://localhost:8765/fight - the 3D ink fight: training, then a real fight on a steady 4
+- http://localhost:8765/fight - the 3D ink fight: the rhythm line fades away as you hold the rhythm
 - http://localhost:8765/game - the first 2D game, kept as it was (`?debug` adds live numbers, tuning buttons and a log)
 - http://localhost:8765 - hit monitor, for tuning the sensor
 
@@ -34,10 +34,16 @@ The last session's timing is saved in `logs/last.txt`.
 
 # The 3D fight (`/fight`)
 
-Training is six rounds of call and answer: steady 4, then bars with a silence, then steady 4 again.
-The fight is one hit on every beat. Every 4th in a row is heavy, every 8th a finisher. One missed beat: the rival
-strikes and you block. From the second miss in a row his blows land. The first hit back on the beat already punches.
-No words are shown during play. After 16 in a row the sound and dots drop out for every second bar, and hits there count double.
+Everything is counted in bars. A rhythm starts with the whole line on screen for `learn` 8 clean bars, fades out over `fade` 4,
+and stays away for `alone` 4. Then the rival shows a new rhythm for one bar (red drops, his blows) and the line is back.
+Only clean bars count. The first miss brings the line back faintly, two in a row bring it back fully. The ticking always stays.
+Every fight opens with a steady 4; three rhythms per rival (`RIVALS` in `fight/bout.mjs`). A fight takes about 2-3 minutes.
+
+The last hit of a clean bar is heavy, of every second clean bar in a row a finisher. Hits count 1.5 times while the line fades
+and double when it is gone. One missed hit: the rival strikes and you block. From the second miss in a row his blows land.
+No words are shown, only a small play button. After a pause the interrupted bar is played again from its first beat.
+The old call-and-answer training is at `/fight?lesson`. (Before: a hit on every beat, sound and dots dropping out every second
+bar after 16 in a row; tag `checkpoint-both-games-good`.)
 
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
 - `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page
@@ -50,8 +56,8 @@ No words are shown during play. After 16 in a row the sound and dots drop out fo
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
 - The ink shader is shared with Portals (`space/ink.mjs`)
 
-`/fight?debug` tuning: good 200 ms, light 0.6 / heavy 1.6 / finisher 3.6 (damage out of 100), hurt 7, soloAfter 16,
-tempo 1, boil 10, fringe 0.7.
+`/fight?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
+finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.
 
 Sound: `fight/impact.mjs` builds every blow from layers (crack, slap, body, sub, old-arcade grit, tail), three takes of each,
 computed once while the menu shows. Nothing is a recording. `volume` 0.9. The old simple blows are still in `sound.mjs` (2D game).
@@ -69,6 +75,11 @@ inverts, and after 16 the metronome fades out. Better playing brings new rhythms
 Two looks: `/space` is the ink version (`space/ink.mjs`): brush strokes redrawn 9 times a second, holes that are
 real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that swings around between dives.
 `/space-pixel` is the first pixel version (`space/world.mjs`, `space/pixel.html`), kept as it was.
+
+Two hands (`space/duo.mjs`): the button at the top switches and starts a new flight; one hand is the default. The right hand keeps
+a steady 4 for ever, on a smaller, fainter line. The left starts on the 1 only, then 1 and 3, 2 and 4, then between the beats
+(`LEFT`), moving on every `duoBars` 8 bars if the weaker hand hits 75%. Keys: F / J or the left / right arrows. The micro:bit cannot
+tell hands apart, so one hit on the pad (or space) plays every hand that is due. `apart` 78 px, `minor` 0.6 (faintness).
 
 Music: `space/score.mjs`, an original piece in A minor played live on the game's beat. Five channels: bass (plays exactly the
 rhythm to hit), drums, arpeggio, strings, melody. A new one joins every `channelEvery` 20 s of play (pauses do not count), at the

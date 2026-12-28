@@ -20,10 +20,13 @@ export function microbit(onHit, onStatus, query = new URLSearchParams(location.s
   return detector;
 }
 
-export function keyboard(onHit) {
+// hands: also listen to one key for each hand, F / J or the arrows. The space bar belongs to no hand.
+const HANDS = { KeyF: 'left', ArrowLeft: 'left', KeyJ: 'right', ArrowRight: 'right' };
+export function keyboard(onHit, hands = false) {
   addEventListener('keydown', e => {
-    if (e.code !== 'Space' || e.repeat || e.target.closest?.('button, a')) return;
+    const hand = hands ? HANDS[e.code] : undefined;
+    if ((e.code !== 'Space' && !hand) || e.repeat || e.target.closest?.('button, a')) return;
     e.preventDefault();
-    onHit({ src: 'keyboard', t: performance.now(), kind: null });
+    onHit({ src: 'keyboard', t: performance.now(), kind: null, hand });
   });
 }

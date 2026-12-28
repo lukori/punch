@@ -7,17 +7,17 @@
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; overflow: hidden; background: #f0eee9; color: #0a0a0a; font: 700 19px/1.5 system-ui, sans-serif; }
   canvas { position: fixed; top: 0; left: 0; }
-  #panel { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; }
-  #panel[hidden] { display: none; }
-  #card { background: #f0eee9; border: solid #0a0a0a; border-width: 5px 3px 6px 4px; border-radius: 240px 14px 220px 18px / 16px 220px 14px 250px; padding: 30px 44px; max-width: 25em; text-align: center; }
-  h1 { font-size: 54px; font-weight: 900; line-height: 1.1; margin: 0 0 10px; }
-  p { margin: 0 0 14px; }
   button { font: inherit; background: #000; color: #fff; border: 4px solid #0a0a0a; border-radius: 200px 12px 180px 14px / 14px 180px 12px 200px; padding: 8px 30px; min-height: 44px; cursor: pointer; }
   button:hover, button:focus-visible { background: #fff; color: #000; outline: none; }
+  #panel { position: fixed; inset: auto 0 9vh; display: grid; justify-items: center; }
+  #panel[hidden] { display: none; }
+  #go { width: 76px; height: 72px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 6px 4px 6px 5px; }
+  #go::before { content: ''; display: block; width: 24px; height: 28px; margin: auto; translate: 3px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  #hands { position: fixed; top: 16px; left: 16px; font-size: 17px; padding: 4px 20px; background: #f0eee9; color: #0a0a0a; }
+  #hands:hover, #hands:focus-visible { background: #0a0a0a; color: #f0eee9; }
   #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
   #pause[hidden] { display: none; }
   #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }
-  #status { margin: 14px 0 0; font-size: 15px; }
   #debug { position: fixed; top: 10px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
   #debug div { display: flex; align-items: center; gap: 6px; }
   #debug span { flex: 1; min-width: 130px; }
@@ -27,15 +27,11 @@
 <canvas id="space" role="img" aria-label="חללית טסה בין חורים שחורים"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 <button id="pause" aria-label="הפסקה" hidden></button>
-<div id="panel"><div id="card">
-  <h1 id="title">Portals</h1>
-  <p id="text">כשהטבעת נסגרת על החור, לתת מכה. כל מכה בקצב היא קפיצה.</p>
-  <button id="go">להמריא</button>
-  <button id="fresh" hidden>מההתחלה</button>
-  <p id="status" role="status"></p>
-</div></div>
+<button id="hands">שתי ידיים</button>
+<div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
   import { Voyage, TUNING } from '/space/voyage.mjs';
+  import { Duo } from '/space/duo.mjs';
   import { World } from '/space/ink.mjs';
   import { microbit, keyboard } from '/input.mjs';
   import { startSound, play, when, audio } from '/sound.mjs';
@@ -44,28 +40,29 @@
   const $ = s => document.querySelector(s);
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
-  const tuning = take({ ...TUNING });
-  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16 });
+  const tuning = take({ ...TUNING, duoBars: 8 });
+  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16, apart: 78, minor: .6 });
   const music = take({ channelEvery: 20, volume: .9 });     // seconds of play before each new channel
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = new World($('#space'), look);
   const hud = $('#hud'), g = hud.getContext('2d');
 
   let pausedAt = null, away = 0, resumeAt = 0;   // away = ms spent in pauses: the world's own clock stands still meanwhile
-  let score = null, trip = null, step = 0, connected = false, drifts = [], log = [], flash = 0, wrong = 0;
+  let score = null, trip = null, step = 0, connected = false, drifts = [], log = [], two = false, flash = { left: 0, right: 0 }, wrong = { left: 0, right: 0 };     // two = the player asked for two hands
   const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
   const offsetOf = src => offsets[src] ?? 0;
 
   microbit(onHit, on => {
     connected = on;
-    $('#status').textContent = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר. אפשר לטוס עם מקש הרווח.';
+    $('#go').title = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר, אפשר לטוס עם מקש הרווח';
   }, query);
-  keyboard(onHit);
+  keyboard(onHit, true);
 
   function onHit(h) {
     if (!trip || pausedAt !== null || h.t - offsetOf(h.src) < resumeAt - tuning.good) return;
-    log.push(`HIT ${h.src} ${Math.round(h.t - trip.start)}`);
-    const note = trip.hit(h.t - offsetOf(h.src));
+    if (h.hand && !(trip instanceof Duo)) h.hand = undefined;
+    log.push(`HIT ${h.src} ${h.hand ?? ''} ${Math.round(h.t - trip.start)}`);
+    const note = trip.hit(h.t - offsetOf(h.src), h.hand);
     if (!note) return;
     // Always early or late by the same amount is delay, not rhythm: absorb it.
     drifts.push(note.off);
@@ -77,16 +74,20 @@
   }
 
   function onEvent(e) {
-    const now = performance.now();
+    const now = performance.now(), hands = e.hands ?? ['left'];
+    if (e.type === 'jump' || e.type === 'join') {
+      for (const h of hands) flash[h] = now;
+      if (hands.includes('right')) score.pulse(when(0));
+      if (hands.includes('left')) score.hit(when(0), Math.floor((now - trip.start) / trip.beat / 4 + 0.05), Math.max(1, e.streak));
+    }
     if (e.type === 'jump') {
-      const notes = trip.upcoming(), gaps = [e.beats];
+      const notes = trip.upcoming().filter((n, i, a) => n.t > e.until - 5 && (!i || n.t > a[i - 1].t + 5)), gaps = [e.beats];
       for (let i = 0; i + 1 < notes.length; i++) gaps.push((notes[i + 1].t - notes[i].t) / trip.beat);
       world.jump(now - away, e.until - away, gaps, !calm && e.streak % look.flipEvery === 0);
-      flash = now;
-      score.hit(when(0), Math.floor((now - trip.start) / trip.beat / 4 + 0.05), e.streak);
-      log.push(`  jump off=${Math.round(e.off)} streak=${e.streak}`);
-    } else if (e.type === 'stray') {
-      world.stumble(); wrong = now; play.whiff(); log.push('  stray');
+      log.push(`  jump ${hands} off=${Math.round(e.off)} streak=${e.streak}`);
+    } else if (e.type === 'join') log.push(`  join ${hands} off=${Math.round(e.off)}`);
+    else if (e.type === 'stray') {
+      world.stumble(); wrong[e.hand ?? 'left'] = now; play.whiff(); log.push('  stray');
     } else if (e.type === 'miss') log.push('  miss');
     else { log.push(`LEVEL ${e.level} share=${e.share.toFixed(2)} offsets=${JSON.stringify(offsets)}`); saveLog(); }
   }
@@ -97,15 +98,14 @@
     await startSound();
     score?.stop(); score = new Score(audio(), music.volume);
     world.reset(); log = []; drifts = [];
-    trip = new Voyage(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
+    trip = new (two ? Duo : Voyage)(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
     step = -16; pausedAt = null; resumeAt = 0;
     $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
   function pause() {
     if (!trip || pausedAt !== null) return;
     pausedAt = performance.now(); score.stop(); saveLog();
-    $('#title').textContent = 'הפסקה'; $('#text').textContent = 'הטיסה תמשיך מאותו מקום, אחרי ספירה של 4.'; $('#go').textContent = 'להמשיך';
-    $('#fresh').hidden = false; $('#panel').hidden = false; $('#pause').hidden = true; $('#go').focus();
+    $('#go').setAttribute('aria-label', 'להמשיך'); $('#panel').hidden = false; $('#pause').hidden = true; $('#go').focus();
   }
   let waking = false;
   async function resume() {
@@ -116,12 +116,17 @@
     resumeAt = now + trip.beat * 4 + 300;
     const old = trip.start + back * trip.beat, shift = resumeAt - old;
     for (const n of trip.notes) { if (!n.grade && n.t < old - 5) n.grade = 'skip'; n.t += shift; }     // the pause itself is never a miss
-    trip.start += shift; trip.lastHit = -Infinity; step = (back - 4) * 4; score = new Score(audio(), music.volume); score.layers = channels(trip.start + back * trip.beat);
+    trip.start += shift; trip.lastHit = -Infinity; trip.resumed?.(); step = (back - 4) * 4; score = new Score(audio(), music.volume); score.layers = channels(trip.start + back * trip.beat);
     away += now - pausedAt; pausedAt = null; log.push('RESUME');
     $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
   $('#go').onclick = () => pausedAt === null ? launch() : resume();
-  $('#fresh').onclick = launch; $('#pause').onclick = pause;
+  $('#pause').onclick = pause;
+  // Changing the number of hands always starts a new journey: at once if one is on.
+  $('#hands').onclick = () => {
+    two = !two; $('#hands').textContent = two ? 'יד אחת' : 'שתי ידיים'; $('#hands').blur();
+    if (trip && pausedAt === null) launch(); else if (trip) { trip = null; pausedAt = null; world.reset(); }
+  };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) pausedAt === null ? pause() : resume(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -135,7 +140,8 @@
       if (step % 4 === 0 && (counting || (channels(t) < 2 && trip.metronome() > 0.3))) play.tick(t, step % 16 === 0);    // once the drums play, they are the metronome
       if (counting) continue;
       const bar = trip.start + Math.floor(step / 16) * trip.beat * 4, wanted = Array(8).fill('.');
-      for (const n of trip.notes.slice(-40)) { const e = Math.round((n.t - bar) / trip.beat * 2); if (e >= 0 && e < 8) wanted[e] = 'x'; }
+      for (const n of trip.notes.slice(-40)) if (n.hand !== 'right') {      // with two hands the bass plays the left one
+        const e = Math.round((n.t - bar) / trip.beat * 2); if (e >= 0 && e < 8) wanted[e] = 'x'; }
       score.step(step, when(t), trip.beat / 1000, channels(bar), wanted.join(''));
     }
   }, 25);
@@ -155,26 +161,34 @@
       for (let a = 0; a <= 14; a++) { const t = a / 14 * Math.PI * 2, q = r * (1 + wob(id + a % 14) * 0.09); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
       g.closePath();
     };
-    const x = w / 2, y = h / 2, end = h - 62, perBeat = (y - 24) / 3.2;     // the ring of "now" is in the middle, the line goes on empty below it
-    const thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < end; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
-    g.lineJoin = g.lineCap = 'round'; thread(paper, 9); thread(ink, 2.5);
-    const first = Math.ceil((now - trip.start) / trip.beat);
-    for (let b = first; b < first + 5; b++) {           // plain beats, so the empty places are felt too
-      const yy = y - (trip.start + b * trip.beat - now) / trip.beat * perBeat, half = b % 4 === 0 ? 24 : 9;
-      if (yy < 24) continue;
-      for (const [c, l] of [[paper, 8], [ink, 3]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(x - half, yy + wob(b) * 2); g.lineTo(x + half, yy - wob(b + 5) * 2); g.stroke(); }
-    }
-    for (const n of trip.upcoming()) {
-      const yy = y - (n.t - now) / trip.beat * perBeat;
-      if (yy < 24 || yy > y + 12) continue;
-      blob(x, yy, 14, n.t); g.lineWidth = 6; g.strokeStyle = paper; g.stroke(); g.fillStyle = ink; g.fill();
-    }
-    const age = ((now - trip.start) / trip.beat % 1 + 1) % 1, hit = now - flash < 140, bad = now - wrong < 180;
-    blob(x, y, hit ? 34 : 25 + Math.exp(-age * 7) * 4, 3);
-    g.lineWidth = 13; g.strokeStyle = paper; g.stroke();
-    g.lineWidth = 6; g.strokeStyle = ink; g.stroke();
-    if (hit) { g.fillStyle = ink; g.fill(); }
-    if (bad) { g.lineWidth = 6; g.beginPath(); g.moveTo(x - 13, y - 13); g.lineTo(x + 13, y + 13); g.moveTo(x + 13, y - 13); g.lineTo(x - 13, y + 13); g.stroke(); }
+    const y = h / 2, end = h - 62, perBeat = (y - 24) / 3.2;     // the ring of "now" is in the middle, the line goes on empty below it
+    const all = trip.upcoming(), beatAge = ((now - trip.start) / trip.beat % 1 + 1) % 1;
+    // size: 1 for the main line, smaller for the steady hand, which is also fainter.
+    const line = (x, notes, size, flash, wrong) => {
+      const faint = size < 1 ? look.minor : 1, thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < end; yy += 26) g.lineTo(x + wob(yy + x) * 1.6, yy); g.stroke(); };
+      g.lineJoin = g.lineCap = 'round'; g.globalAlpha = faint; thread(paper, 9 * size); thread(ink, 2.5 * size);
+      const first = Math.ceil((now - trip.start) / trip.beat);
+      if (size === 1) for (let b = first; b < first + 5; b++) {           // plain beats, so the empty places are felt too
+        const yy = y - (trip.start + b * trip.beat - now) / trip.beat * perBeat, half = b % 4 === 0 ? 24 : 9;
+        if (yy < 24) continue;
+        for (const [c, l] of [[paper, 8], [ink, 3]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(x - half, yy + wob(b) * 2); g.lineTo(x + half, yy - wob(b + 5) * 2); g.stroke(); }
+      }
+      for (const n of notes) {
+        const yy = y - (n.t - now) / trip.beat * perBeat;
+        if (yy < 24 || yy > y + 12) continue;
+        blob(x, yy, 14 * size, n.t + x); g.globalAlpha = 1; g.lineWidth = 6; g.strokeStyle = paper; g.stroke(); g.fillStyle = paper; g.fill(); g.globalAlpha = faint; g.fillStyle = ink; g.fill();
+      }
+      const hit = now - flash < 140, bad = now - wrong < 180;
+      blob(x, y, (hit ? 34 : 25 + Math.exp(-beatAge * 7) * 4) * size, 3);
+      g.lineWidth = 13 * size; g.strokeStyle = paper; g.stroke();
+      g.lineWidth = 6 * size; g.strokeStyle = ink; g.stroke();
+      if (hit) { g.fillStyle = ink; g.fill(); }
+      if (bad) { const s = 13 * size; g.lineWidth = 6; g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke(); }
+      g.globalAlpha = 1;
+    };
+    const x = w / 2, two = trip instanceof Duo, apart = Math.min(look.apart, w * .16);
+    if (two) { line(x + apart, all.filter(n => n.hand === 'right'), .68, flash.right, wrong.right); line(x - apart, all.filter(n => n.hand === 'left'), 1, flash.left, wrong.left); }
+    else line(x, all, 1, flash.left, wrong.left);
     g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 7; g.strokeStyle = paper; g.strokeText(trip.streak, x, h - 34); g.fillStyle = ink; g.fillText(trip.streak, x, h - 34);
     const left = Math.ceil((resumeAt - now) / trip.beat);       // counting back in after a pause
@@ -187,17 +201,17 @@
     const now = performance.now(), still = pausedAt !== null, dt = still ? 0 : Math.min(100, now - last); last = now;
     if (world.seen !== innerWidth + 'x' + innerHeight) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight; }
     if (!still) trip?.tick(now);
-    const next = trip?.upcoming()[0]?.t;
+    const next = trip?.upcoming().find(n => !trip.notes.some(o => o.grade === 'hit' && Math.abs(o.t - n.t) < 5))?.t;     // a hole opened by one hand is not waiting any more
     world.frame((still ? pausedAt : now) - away, dt, next === undefined ? null : next - away, trip?.beat ?? 700, calm);
     hudFrame(now);
   }
   frame();
 
-  window.space = { get trip() { return trip; }, world, log };
+  window.space = { get trip() { return trip; }, world, get log() { return log; } };
   if (query.has('debug')) {
     const box = document.createElement('details'); box.id = 'debug'; box.append(Object.assign(document.createElement('summary'), { textContent: 'debug' }));
     const live = document.createElement('pre'); box.append(live);
-    for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200],
+    for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200], [tuning, 'duoBars', 4, 4, 32], [look, 'apart', 10, 30, 300], [look, 'minor', .1, .1, 1],
       [look, 'back', 1, 6, 30], [look, 'far', 4, 14, 90], [look, 'swing', 10, 10, 170],
       [look, 'diveEvery', 1, 1, 16], [look, 'spacing', 4, 30, 120], [look, 'softness', 20, 30, 400], [look, 'boil', 1, 2, 30], [look, 'fringe', 0.2, 0.1, 4], [look, 'flipEvery', 4, 4, 200], [music, 'channelEvery', 5, 5, 120], [music, 'volume', .1, .1, 1.5]]) {
       const row = document.createElement('div'), label = document.createElement('span'); row.append(label);

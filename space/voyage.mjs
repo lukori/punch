@@ -23,7 +23,7 @@ export class Voyage {
     this.onEvent = onEvent;
     this.notes = [];          // { t, level, off, grade }
     this.bars = 0;            // bars written so far
-    this.level = 0;
+    this.level = 0; this.rhythms = this.levels();
     this.next = 0;            // first note not yet decided
     this.streak = this.best = this.jumps = 0;
     this.strays = 0;          // hits on nothing since the last grading
@@ -31,23 +31,27 @@ export class Voyage {
     this.write(2);
   }
 
+  levels() { return RHYTHMS; }
+
   // Two bars are always known ahead, so the dots and the holes can be shown early.
   write(until) {
     for (; this.bars < until; this.bars++) {
       if (this.bars && this.bars % this.tuning.barsPerLevel === 0) this.grade();
       const t0 = this.start + this.bars * this.beat * 4;
-      [...RHYTHMS[this.level]].forEach((c, i) => {
-        if (c === 'x') this.notes.push({ t: t0 + i * this.beat / 2, level: this.level, off: null, grade: null });
-      });
+      this.addBar(t0, this.rhythms[this.level]);
     }
   }
+  addBar(t0, pattern, hand) {
+    [...pattern].forEach((c, i) => { if (c === 'x') this.notes.push({ t: t0 + i * this.beat / 2, level: this.level, hand, off: null, grade: null }); });
+  }
+  share(done) { return done.filter(n => n.grade === 'hit').length / (done.length + this.strays); }
   grade() {
     const done = this.notes.slice(this.gradedFrom ?? 0, this.next);
     this.gradedFrom = this.next;
     if (!done.length) return;
-    const share = done.filter(n => n.grade === 'hit').length / (done.length + this.strays);
+    const share = this.share(done);
     this.strays = 0;
-    const level = share >= 0.75 ? Math.min(RHYTHMS.length - 1, this.level + 1) : share < 0.4 ? Math.max(0, this.level - 1) : this.level;
+    const level = share >= 0.75 ? Math.min(this.rhythms.length - 1, this.level + 1) : share < 0.4 ? Math.max(0, this.level - 1) : this.level;
     if (level !== this.level) { this.level = level; this.onEvent({ type: 'level', level, share }); }
   }
 

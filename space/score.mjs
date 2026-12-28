@@ -116,6 +116,8 @@ export class Score {
     this.fresh = false;
   }
   // The player's own instrument: a bell that climbs the harmony of this bar, so a hit is always in tune.
+  // The steady hand: a small drum on its own side, under the bell.
+  pulse(at) { this.tom(at, 45, .45, .42); }
   hit(at, bar, streak) {
     const { chord } = CHORDS[((bar % 8) + 8) % 8], i = (streak - 1) % 8, midi = chord[i % 3] + 12 * (1 + Math.floor(i / 3));
     const g = this.out(.3, 0, this.master, .7), send = this.ctx.createGain(); send.gain.value = .4; g.gain.setValueAtTime(.3, at); g.gain.exponentialRampToValueAtTime(.001, at + .9);

@@ -7,19 +7,15 @@
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; overflow: hidden; background: #f0eee9; color: #0a0a0a; font: 700 19px/1.5 system-ui, sans-serif; }
   canvas { position: fixed; top: 0; left: 0; }
-  #panel { position: fixed; inset: auto 0 5vh; display: grid; justify-items: center; padding: 0 16px; }
-  #panel[hidden] { display: none; }
-  #card { background: #f0eee9; border: solid #0a0a0a; border-width: 5px 3px 6px 4px; border-radius: 240px 14px 220px 18px / 16px 220px 14px 250px; padding: 18px 44px; max-width: 34em; text-align: center; }
-  h1 { font-size: 50px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
-  p { margin: 0 0 12px; }
   button { font: inherit; background: #0a0a0a; color: #f0eee9; border: 4px solid #0a0a0a; border-radius: 200px 12px 180px 14px / 14px 180px 12px 200px; padding: 6px 28px; min-height: 44px; cursor: pointer; }
   button:hover, button:focus-visible { background: #db2117; border-color: #db2117; color: #fff; outline: none; }
-  button.quiet { background: none; color: inherit; border-color: transparent; padding: 6px 12px; text-decoration: underline; }
-  button.quiet:hover, button.quiet:focus-visible { color: #db2117; background: none; border-color: currentColor; }
+  #panel { position: fixed; inset: auto 0 9vh; display: grid; justify-items: center; }
+  #panel[hidden] { display: none; }
+  #go { width: 76px; height: 72px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 6px 4px 6px 5px; }
+  #go::before { content: ''; display: block; width: 24px; height: 28px; margin: auto; translate: 3px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
   #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
   #pause[hidden] { display: none; }
   #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }
-  #status { margin: 8px 0 0; font-size: 15px; }
   #debug { position: fixed; top: 110px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
   #debug div { display: flex; align-items: center; gap: 6px; }
   #debug span { flex: 1; min-width: 130px; }
@@ -29,14 +25,7 @@
 <canvas id="stage" role="img" aria-label="שני לוחמים בזירה מצוירת בדיו"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 <button id="pause" aria-label="הפסקה" hidden></button>
-<div id="panel"><div id="card">
-  <h1 id="title">Punch</h1>
-  <p id="text">קודם אימון קצר: היריב מראה, ואתם מחזירים. אחריו קרב על קצב קבוע של 4.</p>
-  <button id="go">לאימון</button>
-  <button id="other" class="quiet">ישר לקרב</button>
-  <button id="again" class="quiet" hidden>חימום מחדש</button>
-  <p id="status" role="status"></p>
-</div></div>
+<div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
   import { Bout, RIVALS, RULES } from '/fight/bout.mjs';
   import { Lesson, LESSON } from '/fight/lesson.mjs';
@@ -55,7 +44,8 @@
   const hud = $('#hud'), g = hud.getContext('2d');
 
   let mode = 'menu';            // menu | busy | warmup | lesson | fight | ending | after
-  let level = 0, bout = null, lesson = null, warm = null, step = 0, ready = 0, wish = 'lesson', trained = false;
+  let level = 0, bout = null, lesson = null, warm = null, step = 0, ready = 0, warmed = false;
+  let wish = query.has('lesson') ? 'lesson' : 'fight', shown = 1;     // the old training is still there, at /fight?lesson
   let resumeAt = 0, held = null;   // held = what was being played when the pause began
   let calls = [], flash = 0, wrong = 0, lastSwing = 0, landed = false, drifts = [], log = [], connected = false;
 
@@ -63,7 +53,7 @@
   const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
   const offsetOf = src => offsets[src] ?? 0;
   let lastSrc = null;
-  const calibrated = () => (lastSrc ?? (connected ? 'microbit' : 'keyboard')) in offsets;
+  const calibrated = () => warmed || (lastSrc ?? (connected ? 'microbit' : 'keyboard')) in offsets;
   function absorb(src, amount) {
     offsets[src] = Math.round(Math.max(-250, Math.min(400, offsetOf(src) + amount)));
     localStorage.setItem('punch-offsets-2', JSON.stringify(offsets));
@@ -71,9 +61,7 @@
 
   const detector = microbit(onHit, on => {
     connected = on;
-    // Nothing is written on screen during play, so the first menu explains what is coming.
-    if (mode === 'menu' && $('#title').textContent === 'Punch') $('#text').textContent = (calibrated() ? '' : 'קודם חימום: מכה אחת על כל תקתוק. ') + 'באימון היריב מראה בנקודות אדומות, ואתם מחזירים בשחורות. בקרב: מכה על כל פעימה.';
-    if (mode === 'menu') $('#status').textContent = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר. אפשר לשחק בינתיים עם מקש הרווח.';
+    $('#go').title = on ? 'המיקרוביט מחובר' : 'המיקרוביט לא מחובר, אפשר לשחק עם מקש הרווח';
   }, query);
   keyboard(onHit);
 
@@ -94,11 +82,10 @@
   async function startSound() { await wake(); connect(audio(), look.volume); }
 
   // ---- flow ---------------------------------------------------------------------------------
-  function panel(title, text, go, next, other) {
-    $('#title').textContent = title; $('#text').textContent = text; $('#go').textContent = go; wish = next;
-    $('#go').onclick = () => start(next);
-    $('#other').textContent = other === 'lesson' ? 'לאימון' : 'ישר לקרב'; $('#other').onclick = () => start(other);
-    $('#again').hidden = !calibrated(); $('#status').textContent = ''; $('#panel').hidden = false; $('#pause').hidden = true;
+  // One small play button, always in the same place. next = what it starts.
+  function panel(next, label = 'להתחיל') {
+    wish = next; $('#go').setAttribute('aria-label', label); $('#go').onclick = () => start(next);
+    $('#panel').hidden = false; $('#pause').hidden = true;
   }
   function clear(rival) {
     stage.reset(rival); stage.ending = null; calls = []; step = -8; drifts = []; held = null;
@@ -127,31 +114,31 @@
     const src = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
     const off = src ? measureOffset(warm.hits.filter(h => h.src === src).map(h => h.t), warm.beats) : null;
     $('#pause').hidden = true; mode = 'menu'; log.push(`WARMUP offset=${off} hits=${warm.hits.map(h => h.src[0] + Math.round(h.t - warm.start))}`); saveLog();
-    if (off === null) return panel('עוד פעם', warm.hits.length < 5 ? 'כמעט לא נקלטו מכות. לתת מכה אחת על כל תקתוק, קצת יותר חזק.' : 'המכות לא התיישבו על הקצב. לתת מכה אחת על כל תקתוק.', 'לנסות שוב', wish, wish === 'fight' ? 'lesson' : 'fight');
+    if (off === null) { warmed = true; return start(wish); }      // no clear beat in it: play anyway, the delay is also learned during the fight
     lastSrc = src; offsets[src] = 0; absorb(src, off); start(wish);
   }
-  $('#go').onclick = () => start('lesson'); $('#other').onclick = () => start('fight');
-  $('#again').onclick = async () => { mode = 'busy'; await startSound(); warmup(); };
+  $('#go').onclick = () => start(wish);
 
   // ---- pause --------------------------------------------------------------------------------
   function pause() {
     if (!['lesson', 'fight', 'warmup'].includes(mode)) return;
     held = { mode, at: performance.now() }; mode = 'paused'; calls = []; saveLog();
-    panel('הפסקה', held.mode === 'fight' ? 'הקרב ימשיך מאותו מקום, אחרי ספירה של 4.' : held.mode === 'lesson' ? 'הסיבוב הנוכחי יתחיל שוב, אחרי ספירה של 4.' : 'החימום יתחיל שוב.', 'להמשיך', held.mode === 'fight' ? 'fight' : 'lesson', held.mode === 'fight' ? 'lesson' : 'fight');
-    $('#go').onclick = resume; $('#go').focus();
+    panel(held.mode === 'fight' ? 'fight' : 'lesson', 'להמשיך'); $('#go').onclick = resume; $('#go').focus();
   }
   async function resume() {
     if (mode !== 'paused') return;
     const { mode: was, at } = held; mode = 'busy';
     await startSound();
     if (was === 'warmup') return warmup();
-    const game = was === 'fight' ? bout : lesson, beats = (at - game.start) / game.beat;
-    // The beat to come back on: the next one in a fight, the start of the round in training.
-    const back = beats < 0 ? 0 : was === 'fight' ? Math.ceil(beats) : lesson.at(at).k * 8;
+    const game = was === 'fight' ? bout : lesson;
     resumeAt = performance.now() + game.beat * 4 + 300;
-    const shift = resumeAt - back * game.beat - game.start; game.start += shift; game.lastHit = -Infinity;
-    if (was === 'fight') for (let k = bout.next; k < back; k++) bout.decided.add(k);      // the pause itself is never a miss
-    else { lesson.rounds.length = back / 8; for (const r of lesson.rounds) { r.answer += shift; for (const n of r.notes) n.t += shift; } }
+    let back;                     // the beat to come back on: the first of the bar, or of the round in training
+    if (was === 'fight') back = bout.rewind(at, resumeAt) * 4;
+    else {
+      back = at < game.start ? 0 : lesson.at(at).k * 8;
+      const shift = resumeAt - back * game.beat - game.start; game.start += shift; game.lastHit = -Infinity;
+      lesson.rounds.length = back / 8; for (const r of lesson.rounds) { r.answer += shift; for (const n of r.notes) n.t += shift; }
+    }
     step = (back - 4) * 2; held = null; log.push('RESUME');
     $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur(); mode = was;
   }
@@ -171,10 +158,8 @@
   }
   function endLesson() {
     const all = lesson.rounds.slice(0, LESSON.length).flatMap(r => r.notes), hit = all.filter(n => n.off !== null).length;
-    trained = true; mode = 'after'; ready = performance.now() + 600; stage.me.stance = stage.foe.stance = 'bow'; saveLog();
-    if (hit < all.length * .5) panel('עוד סיבוב', `${hit} מתוך ${all.length} מכות ישבו על הקצב. שווה לחזור על האימון.`, 'שוב אימון', 'lesson', 'fight');
-    else panel('מוכנים', `${hit} מתוך ${all.length} מכות ישבו על הקצב. עכשיו קרב: מכה על כל פעימה, בלי להפסיק.`, 'לקרב', 'fight', 'lesson');
-    $('#status').textContent = 'אפשר גם פשוט לתת מכה כדי להמשיך.';
+    mode = 'after'; ready = performance.now() + 600; stage.me.stance = stage.foe.stance = 'bow'; saveLog();
+    panel(hit < all.length * .5 ? 'lesson' : 'fight', 'להמשיך'); log.push(`LESSON ${hit}/${all.length}`);
   }
 
   // ---- the fight ----------------------------------------------------------------------------
@@ -185,25 +170,19 @@
       drifts.push(e.off); if (drifts.length === 4) { absorb(lastSrc, drifts.reduce((a, b) => a + b) / 8); drifts = []; }
     }
     if (e.type === 'punch') {
-      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power, e.streak); sound(stage.move, { pan: .2 });
+      flash = now; stage.foe.stance = 'guard'; stage.strike('me', e.power, e.count); sound(stage.move, { pan: .2 });
       if (e.power === 'finisher') sound('fall', { at: when(now + 560), pan: .45, gain: .6 });       // the rival lands
-      log.push(`  ${e.power} off=${Math.round(e.off)} streak=${e.streak}${e.solo ? ' solo' : ''}`);
+      log.push(`  ${e.power} off=${Math.round(e.off)} streak=${e.streak} line=${e.line.toFixed(2)}`);
     } else if (e.type === 'block') { stage.clash(); sound('block', { pan: -.1 }); log.push('  block'); }
     else if (e.type === 'dodged') { stage.dodge(); sound('whoosh', { pan: .2 }); log.push('  dodged'); }
-    else if (e.type === 'air') { wrong = now; stage.whiff(); sound('whoosh'); log.push(`  air off=${Math.round(e.off ?? 0)}`); }
+    else if (e.type === 'bar') log.push(`BAR ${e.clean ? 'clean' : 'broken'} progress=${e.progress}`);
+    else if (e.type === 'air') { if (!e.free) wrong = now; stage.whiff(); sound('whoosh'); log.push(e.free ? '  along' : '  air'); }
     else if (e.type === 'hurt') { stage.strike('foe', 'light'); sound('hurt', { pan: -.15 }); log.push('  hurt'); }
     else if (e.type === 'over') {
-      const win = e.result === 'win', name = bout.rival.name, last = level === RIVALS.length - 1, { best, alone } = bout;
+      const win = e.result === 'win', last = level === RIVALS.length - 1, { best, alone } = bout;
       $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); sound('fall', { at: when(now + 520), pan: win ? .4 : -.4 }); setTimeout(() => play.bell(), 700); mode = 'ending'; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
       if (win) level = last ? 0 : level + 1;
-      const info = `הרצף הארוך: ${best} פעימות${alone ? `, מהן ${alone} בלי מטרונום` : ''}.`;
-      setTimeout(() => {
-        mode = 'after'; ready = performance.now() + 700;
-        if (!win) panel('נוק־אאוט', `${name} ניצח הפעם. ${info}`, 'קרב חוזר', 'fight', 'lesson');
-        else if (last) panel('אלוף!', `כל היריבים נפלו. ${info}`, 'מהתחלה', 'fight', 'lesson');
-        else panel('ניצחון!', `${info} הבא בתור: ${RIVALS[level].name}, מהיר יותר.`, 'לקרב הבא', 'fight', 'lesson');
-        $('#status').textContent = 'אפשר גם פשוט לתת מכה כדי להמשיך.';
-      }, 2300);
+      setTimeout(() => { mode = 'after'; ready = performance.now() + 700; panel('fight', 'לקרב הבא'); }, 2300);
     }
   }
   // Kept by server.py in logs/last.txt, on this computer only.
@@ -217,7 +196,11 @@
       const t = base.start + step * base.beat / 2, s = ((step % 8) + 8) % 8, bar = Math.floor(step / 8);
       if (t > performance.now() + 160) break;
       if (mode === 'warmup') { if (s % 2 === 0 && step < 16) play.tick(t, s === 0); continue; }
-      if (mode === 'fight') { if (s % 2 === 0 && (step < 0 || t < resumeAt - 5 || !bout.soloAt(step / 2))) play.tick(t, s === 0); continue; }
+      if (mode === 'fight') {
+        if (s % 2 === 0) play.tick(t, s === 0);            // the ticking always stays, as a help
+        if (t > resumeAt - 5 && bout.shows.some(n => Math.abs(n.t - t) < 5)) { sound('cross', { at: when(t), pan: .35, gain: .8 }); calls.push(t); }
+        continue;
+      }
       if (bar >= LESSON.length * 2) continue;
       const call = bar < 0 || bar % 2 === 0;
       if (s % 2 === 0 && (call || t < resumeAt - 5 || lesson.help > HELP.heart)) play.tick(t, s === 0);
@@ -260,7 +243,7 @@
   }
   function upcoming(now) {
     if (mode === 'warmup') return warm.beats.filter(t => t > now - 60).map(t => ({ t }));
-    if (mode === 'fight') { const k0 = Math.max(0, Math.ceil((now - bout.start) / bout.beat - .1)); return [0, 1, 2, 3, 4].map(i => k0 + i).filter(k => !bout.decided.has(k)).map((k, i) => ({ k, t: bout.timeOf(k), strong: (bout.streak + i + 1) % 4 === 0 })).filter(d => !bout.soloAt(d.k)); }
+    if (mode === 'fight') return [...bout.shows.slice(-4).map(n => ({ t: n.t, color: RED })), ...bout.notes.slice(bout.next).filter(n => !n.grade).map(n => ({ t: n.t, strong: n.last }))].filter(d => d.t > now - 60);
     const { k } = lesson.at(now), drops = [];
     for (const i of [k, k + 1]) if (i < LESSON.length) { const r = lesson.round(i); for (const n of r.notes) { drops.push({ t: n.t - lesson.bar, color: RED }); if (!n.grade && (lesson.help === HELP.full || i === 0)) drops.push({ t: n.t }); } }
     return drops.filter(d => d.t > now - 60);
@@ -271,15 +254,21 @@
     if (hud.width !== Math.round(W * k) || hud.height !== Math.round(H * k)) { hud.width = Math.round(W * k); hud.height = Math.round(H * k); }
     for (const c of [hud, $('#stage')]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); drawing = Math.floor(now / 1000 * look.boil);
+    drawLine(now);
     if (mode === 'fight' || mode === 'ending' || held?.mode === 'fight') {
       const w = Math.min(W / 2 - 34, 480);
       health(W / 2 - 14, w, bout.playerHp, 'אני', INK, -1); health(W / 2 + 14, w, bout.rivalHp, `${bout.rival.name} · ${Math.round(bout.rival.bpm)}`, RED, 1);
     }
+  }
+  function drawLine(now) {
     const base = mode === 'fight' ? bout : mode === 'lesson' ? lesson : mode === 'warmup' ? warm : null;
     if (!base) return;
-    const beats = (now - base.start) / base.beat, solo = mode === 'fight' && beats > 0 && bout.soloAt(Math.max(0, Math.floor(beats + .2)));
-    const at = thread(now, base.start, base.beat, upcoming(now), !solo && !(mode === 'lesson' && lesson.at(now).phase === 'answer' && lesson.help === HELP.heart));
-    if (mode === 'fight') write(bout.streak, at.x, H - 32, 28);
+    const at = thread(now, base.start, base.beat, upcoming(now), !(mode === 'lesson' && lesson.at(now).phase === 'answer' && lesson.help === HELP.heart));
+    if (mode !== 'fight') return;
+    // The whole line, ring and all, goes as faint as the player is ready for. It follows quickly but never jumps.
+    const want = bout.line(now); shown += (want - shown) * .15; if (Math.abs(want - shown) < .01) shown = want;
+    if (shown < 1) { g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${shown})`; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+    write(bout.streak, at.x, H - 32, 28);
   }
 
   // ---- every frame --------------------------------------------------------------------------
@@ -307,7 +296,7 @@
   if (query.has('debug')) {
     const box = document.createElement('div'); box.id = 'debug'; box.style.display = 'block';
     const live = document.createElement('pre'); box.append(live);
-    for (const [target, key, by, lo, hi] of [[rules, 'good', 10, 60, 280], [rules, 'light', .1, .1, 5], [rules, 'heavy', .2, .1, 10], [rules, 'finisher', .4, .1, 20], [rules, 'hurt', 1, 1, 40], [rules, 'soloAfter', 4, 4, 64],
+    for (const [target, key, by, lo, hi] of [[rules, 'good', 10, 60, 280], [rules, 'learn', 1, 1, 32], [rules, 'fade', 1, 1, 16], [rules, 'alone', 1, 1, 32], [rules, 'lights', .1, .1, 5], [rules, 'heavy', .1, .1, 10], [rules, 'finisher', .2, .1, 20], [rules, 'hurt', 1, 1, 40],
       [look, 'tempo', .05, .4, 2], [look, 'volume', .1, .1, 1.5], [look, 'angle', .1, .1, 1.2], [look, 'swing', 30, 30, 900], [look, 'shotBeats', 4, 4, 32], [look, 'boil', 1, 2, 30], [look, 'fringe', .2, .1, 4], [detector.params, 'bodyPower', 100, 100, 8000], [detector.params, 'bodyLock', 20, 40, 1000]]) {
       const row = document.createElement('div'), label = document.createElement('span'), show = () => { label.textContent = `${key} ${+target[key].toFixed(2)}`; };
       row.append(label);
