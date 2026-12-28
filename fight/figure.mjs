@@ -1,7 +1,7 @@
 // A fighter: a skeleton moved by poses, with limbs that stretch as far as the hand or foot has to go.
 // Local space: facing +x, feet at y = 0, about 1.9 tall. +z is the side near the camera.
 import * as THREE from '../vendor/three.module.js';
-import { light, matter, loft, join } from './look.mjs';
+import { light, matter, loft, join } from './look.mjs?v=2';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const ARM = 0.37, LEG = 0.54;

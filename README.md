@@ -61,6 +61,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
+- After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
 - Two looks in `fight/look.mjs`, on the same figures and motion. The game opens in black and white (paper, ink, red); the small dot at the top right
   switches at any moment: red = go to color, black = go back (`stage.dress`, `?color=1` opens in color). `INKS` = the tones in ink.
   The color look is in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky

@@ -45,13 +45,13 @@
 <button id="pause" aria-label="הפסקה" hidden></button>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
-  import { Bout, RIVALS, RULES } from './fight/bout.mjs';
-  import { Lesson, LESSON } from './fight/lesson.mjs';
-  import { Stage } from './fight/stage.mjs';
+  import { Bout, RIVALS, RULES } from './fight/bout.mjs?v=2';
+  import { Lesson, LESSON } from './fight/lesson.mjs?v=2';
+  import { Stage } from './fight/stage.mjs?v=2';
   import { HELP, measureOffset } from './rhythm.mjs';
   import { microbit, keyboard, touch } from './input.mjs';
   import { startSound as wake, play, when, audio } from './sound.mjs';
-  import { prepare, connect, sound } from './fight/impact.mjs';
+  import { prepare, connect, sound } from './fight/impact.mjs?v=2';
 
   const $ = s => document.querySelector(s), THEMES = { ink: ['#0a0a0a', '#f0eee9', '#db2117', '#0a0a0a'], color: ['#141019', '#fbeccd', '#d92a1c', '#1f6473'] };
   let [INK, PAPER, RED, MINE] = THEMES.ink;
