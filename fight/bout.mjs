@@ -1,8 +1,8 @@
 // The rules of the real fight: keep a steady beat. No drawing. Times are ms on the page's clock.
 //   on the beat      -> I punch. Every 4th in a row is heavy, every 8th is a finisher.
-//   one beat missed  -> the opponent gets ready (a warning).
-//   two missed       -> the opponent hits me on every beat I miss.
-//   back on the beat -> the first hit blocks, and from the second I punch again.
+//   one beat missed  -> the opponent strikes and I block it.
+//   two in a row     -> I no longer block: he hits me on every beat I miss.
+//   back on the beat -> I punch again at once.
 export const RULES = {
   good: 200,              // ms from the beat that still counts
   light: 0.6, heavy: 1.6, finisher: 3.6,   // damage to the opponent, who has 100
@@ -20,7 +20,6 @@ export class Bout {
     this.decided = new Set();
     this.playerHp = this.rivalHp = 100;
     this.streak = this.best = this.missed = this.alone = 0;
-    this.pressed = false;          // the opponent is attacking
     this.messy = false;            // an extra hit since the last beat
     this.solo = new Map(); this.lastHit = -Infinity; this.over = null;
   }
@@ -45,7 +44,6 @@ export class Bout {
     this.decided.add(k); this.missed = 0;
     if (this.messy) { this.messy = false; return this.onEvent({ type: 'dodged', off }); }   // hitting non-stop gets nowhere
     this.streak++; this.best = Math.max(this.best, this.streak);
-    if (this.pressed) { this.pressed = false; return this.onEvent({ type: 'block', off }); }
     const power = this.streak % 8 === 0 ? 'finisher' : this.streak % 4 === 0 ? 'heavy' : 'light', solo = this.soloAt(k);
     if (solo) this.alone++;
     this.rivalHp = Math.max(0, this.rivalHp - this.rules[power] * (solo ? this.rules.soloBonus : 1));
@@ -57,14 +55,13 @@ export class Bout {
     for (; !this.over && now > this.timeOf(this.next) + this.rules.good; this.next++) {
       if (this.decided.has(this.next)) continue;
       this.streak = 0; this.missed++; this.messy = false;
-      if (this.missed === 1 && !this.pressed) { this.onEvent({ type: 'warn' }); continue; }
-      this.pressed = true;
+      if (this.missed === 1) { this.onEvent({ type: 'block' }); continue; }
       this.playerHp = Math.max(0, this.playerHp - this.rules.hurt);
       this.onEvent({ type: 'hurt' });
       if (!this.playerHp) this.end('lose');
     }
   }
-  // Will the opponent strike on the coming beat, unless I hit it?
-  threatens() { return this.missed > 0 || this.pressed; }
+  // The opponent has the upper hand until I am back on the beat.
+  threatens() { return this.missed > 0; }
   end(result) { this.over = result; this.onEvent({ type: 'over', result }); }
 }

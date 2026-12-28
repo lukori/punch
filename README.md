@@ -35,9 +35,9 @@ The last session's timing is saved in `logs/last.txt`.
 # The 3D fight (`/fight`)
 
 Training is six rounds of call and answer: steady 4, then bars with a silence, then steady 4 again.
-The fight is one hit on every beat. Every 4th in a row is heavy, every 8th a finisher. One missed beat: the rival gets
-ready. Two: he hits on every beat you miss. The first hit back on the beat blocks, the next ones punch again.
-After 16 in a row the sound and dots drop out for every second bar, and hits there count double.
+The fight is one hit on every beat. Every 4th in a row is heavy, every 8th a finisher. One missed beat: the rival
+strikes and you block. From the second miss in a row his blows land. The first hit back on the beat already punches.
+No words are shown during play. After 16 in a row the sound and dots drop out for every second bar, and hits there count double.
 
 - `fight/lesson.mjs` training order, `fight/bout.mjs` fight rules and rivals (76 / 88 / 100 BPM)
 - `fight/figure.mjs` skeleton, poses, faces and clothes; `fight/stage.mjs` arena, camera, freeze and rays; `fight/index.html` page

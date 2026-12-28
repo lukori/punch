@@ -46,8 +46,6 @@ export const SOUNDS = {
   whoosh: () => new Mix(.3).noise('band', 900, 1.1, .05, 1, 0, .5, .035).noise('band', 2100, 1.2, .035, .6, .02, .7, .03).done(1.2, .34),
   // The player is hit: close, dull, with a short ringing in the ears.
   hurt: () => new Mix(1).crack(.5).noise('low', 300, .9, .09, 3).sub(150, 36, .04, .2, 1.9).slap(600, 1.2, [0, .01]).ring([3150], .22, .045, .03).tail(.25, .2, 500).done(2.2, .92),
-  // The rival gathers strength: air pulled in and a low growl.
-  gather: () => new Mix(.75).noise('band', 700, 1.4, .05, .9, 0, .8, .42).noise('high', 3500, .8, .04, .3, .1, 1, .34).sub(44, 62, .3, .3, .7).done(1.5, .5),
   fall: () => new Mix(.9).noise('low', 260, .8, .09, 2.8).sub(110, 34, .04, .17, 1.8).slap(500, .8, [0, .03, .07]).noise('band', 1500, .5, .16, .2, .03, 1).tail(.3, .22, 800).done(2, .85),
 };
 const TAKES = 3;          // three takes of each, so two equal blows never sound copied

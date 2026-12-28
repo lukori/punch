@@ -90,7 +90,7 @@ export class Stage {
   reset(rival) {
     this.me?.dispose(); this.foe?.dispose();
     this.me = new Figure(this.scene, 'me', -GAP, 1); this.foe = new Figure(this.scene, rival, GAP, -1);
-    this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = 0; this.tension = this.lean = this.back = 0; this.ending = null;
+    this.t = this.t ?? 0; this.freeze = this.shake = this.burst = this.zoom = this.turn = this.flash = this.drift = 0; this.starAge = 1; this.swing = null; this.count = this.clashes = 0; this.tension = this.lean = this.back = 0; this.ending = null;
     this.shot = 'side'; this.shotTime = 0; this.eye = { ...SHOTS.side };
   }
 
@@ -121,7 +121,8 @@ export class Stage {
       d.at.copy(at); d.v.set(Math.cos(a) * s * dir, Math.sin(a) * s + 1, (Math.random() - .5) * 3); d.size = .012 + Math.random() ** 3 * .06;
     }
   }
-  clash() { this.foe.act('jab'); this.me.act('block'); this.impact(this.foe, 'hf', { ...POWER.heavy, push: 0, drops: 10, zoom: .16, star: .4 }, 0); }
+  // The rival strikes, with a punch or a kick, and the player blocks it.
+  clash() { const move = ['jab', 'kick', 'cross', 'round'][this.clashes++ % 4]; this.foe.act(move); this.me.act('block'); this.impact(this.foe, LIMB[move] ?? 'hb', { ...POWER.heavy, push: 0, drops: 10, zoom: .16, star: .4 }, 0); }
   whiff() { this.me.act('whiff'); }
   dodge() { this.me.act('jab'); this.foe.act('dodge'); }
   finish(winner) { this[winner].stance = 'win'; const lost = this[winner === 'me' ? 'foe' : 'me']; lost.act('down'); this.turn = this.calm ? 0 : 1; this.ending = winner; }
