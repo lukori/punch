@@ -41,5 +41,10 @@ inverts, and after 16 the metronome fades out. Better playing brings new rhythms
 - `space/voyage.mjs` rhythm rules, `space/world.mjs` 3D world and pixel look, `space/index.html` page, side dots, sound
 - `vendor/three.module.js` three.js r160, copied from the pencil-motion project so it works offline
 
-`/space?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, pixels 210 (rows on screen; fewer = bigger pixels),
-back 10 (camera distance), spacing 36 (between holes), softness 130 ms (camera turning), flipEvery 16, quietAfter 16.
+Two looks: `/space` is the ink version (`space/ink.mjs`): brush strokes redrawn 9 times a second, holes that are
+real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that swings around between dives.
+`/space-pixel` is the first pixel version (`space/world.mjs`, `space/pixel.html`), kept as it was.
+
+`/space?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, back 13 / far 40 (camera distance behind / from the side),
+swing 95 (degrees around the ship), diveEvery 6 (holes between flying straight through one), spacing 56, softness 130 ms,
+boil 9 (redraws per second), fringe 0.7 (red/cyan edge), flipEvery 16, quietAfter 16.

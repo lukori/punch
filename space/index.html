@@ -5,14 +5,14 @@
 <title>Portals</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; overflow: hidden; background: #fff; color: #000; font: 700 18px/1.5 "Courier New", monospace; }
-  canvas { position: fixed; top: 0; left: 0; image-rendering: pixelated; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f0eee9; color: #0a0a0a; font: 700 19px/1.5 system-ui, sans-serif; }
+  canvas { position: fixed; top: 0; left: 0; }
   #panel { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; }
   #panel[hidden] { display: none; }
-  #card { background: #fff; border: 4px solid #000; padding: 24px 30px; max-width: 25em; text-align: center; }
-  h1 { font-size: 44px; line-height: 1.1; margin: 0 0 10px; }
+  #card { background: #f0eee9; border: solid #0a0a0a; border-width: 5px 3px 6px 4px; border-radius: 240px 14px 220px 18px / 16px 220px 14px 250px; padding: 30px 44px; max-width: 25em; text-align: center; }
+  h1 { font-size: 54px; font-weight: 900; line-height: 1.1; margin: 0 0 10px; }
   p { margin: 0 0 14px; }
-  button { font: inherit; background: #000; color: #fff; border: 4px solid #000; padding: 8px 22px; min-height: 44px; cursor: pointer; }
+  button { font: inherit; background: #000; color: #fff; border: 4px solid #0a0a0a; border-radius: 200px 12px 180px 14px / 14px 180px 12px 200px; padding: 8px 30px; min-height: 44px; cursor: pointer; }
   button:hover, button:focus-visible { background: #fff; color: #000; outline: none; }
   #status { margin: 14px 0 0; font-size: 15px; }
   #debug { position: fixed; top: 10px; right: 10px; background: #fff; border: 2px solid #000; padding: 8px; font-size: 13px; direction: ltr; }
@@ -31,7 +31,7 @@
 </div></div>
 <script type="module">
   import { Voyage, TUNING } from '/space/voyage.mjs';
-  import { World } from '/space/world.mjs';
+  import { World } from '/space/ink.mjs';
   import { microbit, keyboard } from '/input.mjs';
   import { startSound, play, tone, hiss, when } from '/sound.mjs';
 
@@ -39,7 +39,7 @@
   const query = new URLSearchParams(location.search);
   const take = o => { for (const k in o) if (Number(query.get(k))) o[k] = Number(query.get(k)); return o; };
   const tuning = take({ ...TUNING });
-  const look = take({ pixels: 210, back: 10, spacing: 36, softness: 130, flipEvery: 16 });
+  const look = take({ back: 13, far: 40, swing: 95, diveEvery: 6, spacing: 56, softness: 130, boil: 9, fringe: 0.7, flipEvery: 16 });
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const world = new World($('#space'), look);
   const hud = $('#hud'), g = hud.getContext('2d');
@@ -109,51 +109,50 @@
     }
   }, 25);
 
-  // ---- the rhythm at the side: dots fall towards a ring, and fill it on the beat -----------
+  // ---- the rhythm at the side: ink drops slide down a thread and fill a ring on the beat ----
   function hudFrame(now) {
-    const { w, h, px } = world;
-    if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
-    for (const c of [hud, $('#space')]) { c.style.width = w * px + 'px'; c.style.height = h * px + 'px'; }
-    g.clearRect(0, 0, w, h);
+    const k = Math.min(2, devicePixelRatio), w = innerWidth, h = innerHeight;
+    if (hud.width !== Math.round(w * k) || hud.height !== Math.round(h * k)) { hud.width = Math.round(w * k); hud.height = Math.round(h * k); }
+    for (const c of [hud, $('#space')]) { c.style.width = w + 'px'; c.style.height = h + 'px'; }
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
     if (!trip) return;
-    const ink = world.invert ? '#fff' : '#000', paper = world.invert ? '#000' : '#fff';
-    const dot = (x, y, r, color) => {
-      g.fillStyle = color;
-      for (let dy = -r; dy <= r; dy++) { const s = Math.floor(Math.sqrt((r + 0.4) ** 2 - dy * dy)); g.fillRect(x - s, y + dy, s * 2 + 1, 1); }
+    const ink = world.invert ? '#f0eee9' : '#0a0a0a', paper = world.invert ? '#0a0a0a' : '#f0eee9';
+    const drawing = Math.floor(now / 1000 * look.boil);
+    const wob = n => Math.sin(n * 12.9898 + drawing * 78.233) * 43758.5453 % 1;     // new for every drawing
+    const blob = (x, y, r, id) => {
+      g.beginPath();
+      for (let a = 0; a <= 14; a++) { const t = a / 14 * Math.PI * 2, q = r * (1 + wob(id + a % 14) * 0.09); g.lineTo(x + Math.cos(t) * q, y + Math.sin(t) * q); }
+      g.closePath();
     };
-    const x = 20, y = h - 34, perBeat = (h - 60) / 4;
-    g.fillStyle = ink; g.fillRect(5, 8, 31, h - 16);
-    g.fillStyle = paper; g.fillRect(6, 9, 29, h - 18);
-    // faint marks for the plain beats, so the empty places are felt too
+    const x = 62, y = h - 96, perBeat = (h - 170) / 4;
+    const thread = (color, wide) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let yy = 24; yy < y; yy += 26) g.lineTo(x + wob(yy) * 1.6, yy); g.stroke(); };
+    g.lineJoin = g.lineCap = 'round'; thread(paper, 9); thread(ink, 2.5);
     const first = Math.ceil((now - trip.start) / trip.beat);
-    g.fillStyle = ink;
-    for (let b = first; b < first + 5; b++) {
-      const yy = Math.round(y - (trip.start + b * trip.beat - now) / trip.beat * perBeat);
-      if (yy > 12) g.fillRect(x - (b % 4 === 0 ? 11 : 2), yy, b % 4 === 0 ? 23 : 5, 1);
+    for (let b = first; b < first + 5; b++) {           // plain beats, so the empty places are felt too
+      const yy = y - (trip.start + b * trip.beat - now) / trip.beat * perBeat, half = b % 4 === 0 ? 24 : 9;
+      if (yy < 24) continue;
+      for (const [c, l] of [[paper, 8], [ink, 3]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(x - half, yy + wob(b) * 2); g.lineTo(x + half, yy - wob(b + 5) * 2); g.stroke(); }
     }
     for (const n of trip.upcoming()) {
-      const yy = Math.round(y - (n.t - now) / trip.beat * perBeat);
-      if (yy > 14 && yy < h - 14) { dot(x, yy, 6, paper); dot(x, yy, 5, ink); }
+      const yy = y - (n.t - now) / trip.beat * perBeat;
+      if (yy < 24 || yy > y + 40) continue;
+      blob(x, yy, 14, n.t); g.lineWidth = 6; g.strokeStyle = paper; g.stroke(); g.fillStyle = ink; g.fill();
     }
-    const beatAge = ((now - trip.start) / trip.beat % 1 + 1) % 1;
-    const hit = now - flash < 130, bad = now - wrong < 160;
-    const r = hit ? 11 : 8 + (beatAge < 0.16 ? 1 : 0);
-    dot(x, y, r, ink); if (!hit) dot(x, y, r - 2, paper);
-    if (bad) { g.fillStyle = ink; for (let k = -4; k <= 4; k++) { g.fillRect(x + k, y + k, 1, 1); g.fillRect(x + k, y - k, 1, 1); } }
-    if (!hit && !bad && trip.upcoming()[0]?.t - now < 60) dot(x, y, 5, ink);
-    // jumps in a row
-    const s = String(trip.streak);
-    g.fillStyle = ink;
-    [...s].forEach((d, i) => DIGIT[d].forEach((row, yy) => { for (let k = 0; k < 3; k++) if (row >> (2 - k) & 1) g.fillRect(x - s.length * 2 + 1 + i * 4 + k, h - 17 + yy, 1, 1); }));
+    const age = ((now - trip.start) / trip.beat % 1 + 1) % 1, hit = now - flash < 140, bad = now - wrong < 180;
+    blob(x, y, hit ? 34 : 25 + Math.exp(-age * 7) * 4, 3);
+    g.lineWidth = 13; g.strokeStyle = paper; g.stroke();
+    g.lineWidth = 6; g.strokeStyle = ink; g.stroke();
+    if (hit) { g.fillStyle = ink; g.fill(); }
+    if (bad) { g.lineWidth = 6; g.beginPath(); g.moveTo(x - 13, y - 13); g.lineTo(x + 13, y + 13); g.moveTo(x + 13, y - 13); g.lineTo(x - 13, y + 13); g.stroke(); }
+    g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 7; g.strokeStyle = paper; g.strokeText(trip.streak, x, h - 34); g.fillStyle = ink; g.fillText(trip.streak, x, h - 34);
   }
-  const DIGIT = { 0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1],
-    5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 2, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7] };
 
   let last = performance.now();
   function frame() {
     requestAnimationFrame(frame);
     const now = performance.now(), dt = Math.min(100, now - last); last = now;
-    if (world.seen !== innerWidth + 'x' + innerHeight + look.pixels) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight + look.pixels; }
+    if (world.seen !== innerWidth + 'x' + innerHeight) { world.resize(innerWidth, innerHeight); world.seen = innerWidth + 'x' + innerHeight; }
     trip?.tick(now);
     world.frame(now, dt, trip?.upcoming()[0]?.t ?? null, trip?.beat ?? 700, calm);
     hudFrame(now);
@@ -165,9 +164,10 @@
     const box = document.createElement('details'); box.id = 'debug'; box.append(Object.assign(document.createElement('summary'), { textContent: 'debug' }));
     const live = document.createElement('pre'); box.append(live);
     for (const [target, key, by, lo, hi] of [[tuning, 'bpm', 4, 40, 160], [tuning, 'good', 20, 60, 350], [tuning, 'quietAfter', 4, 4, 200],
-      [look, 'pixels', 20, 90, 500], [look, 'back', 1, 4, 24], [look, 'spacing', 4, 16, 90], [look, 'softness', 20, 30, 400], [look, 'flipEvery', 4, 4, 200]]) {
+      [look, 'back', 1, 6, 30], [look, 'far', 4, 14, 90], [look, 'swing', 10, 10, 170],
+      [look, 'diveEvery', 1, 1, 16], [look, 'spacing', 4, 30, 120], [look, 'softness', 20, 30, 400], [look, 'boil', 1, 2, 30], [look, 'fringe', 0.2, 0.1, 4], [look, 'flipEvery', 4, 4, 200]]) {
       const row = document.createElement('div'), label = document.createElement('span'); row.append(label);
-      const show = () => { label.textContent = `${key} ${target[key]}`; };
+      const show = () => { label.textContent = `${key} ${+target[key].toFixed(2)}`; };
       for (const d of [-1, 1]) {
         const b = document.createElement('button'); b.textContent = d < 0 ? '−' : '+'; b.setAttribute('aria-label', `${key} ${d < 0 ? 'less' : 'more'}`);
         b.onclick = () => {
