@@ -4,7 +4,7 @@ A hitting game that teaches rhythm. The opponent plays a rhythm, you hit it back
 As you keep time well, helps are removed (first the notes on screen, then the metronome),
 until the rhythm is only in your head.
 
-Online, with keyboard or touch: https://lukori.github.io/punch/ (Punch) and https://lukori.github.io/punch/portal/ (Portals). In Chrome or Edge on a computer a button connects a micro:bit
+Online, with keyboard or touch: https://lukori.github.io/punch/ (Punch) and https://lukori.github.io/portal/ (Portals, its own repository: edit here, then `python3 publish_portal.py` copies it to `../Portal`). In Chrome or Edge on a computer a button connects a micro:bit
 by USB (Web Serial, `cable` in `input.mjs`). It must already run `microbit/main.py`, and `server.py` must be stopped: only one program
 can hold the cable.
 

@@ -13,8 +13,16 @@
   #panel[hidden] { display: none; }
   #go { width: 76px; height: 72px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 6px 4px 6px 5px; }
   #go::before { content: ''; display: block; width: 24px; height: 28px; margin: auto; translate: 3px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-  #cable { margin-top: 12px; font-size: 15px; padding: 2px 18px; background: #f0eee9; color: #0a0a0a; border-width: 3px; }
-  #cable:disabled { cursor: default; border-color: transparent; }
+  #cable { position: fixed; bottom: env(safe-area-inset-bottom, 0); left: 50%; translate: -50% 0; padding: 14px 8px 8px; min-height: 44px; line-height: 0; background: none; border: 0; color: #0a0a0a; }
+  #cable svg { display: block; width: 38px; height: 22px; overflow: visible; }      /* half the width of the play button */
+  #cable rect { fill: #f0eee9; stroke: currentColor; stroke-width: 9; }
+  #cable circle { fill: currentColor; }
+  #cable:hover, #cable:focus-visible, #cable[data-state=problem] { background: none; color: #db2117; }
+  #cable[data-state=on] { color: #0a0a0a; cursor: default; }
+  #cable[data-state=on] rect { fill: #0a0a0a; }
+  #cable[data-state=on] circle { fill: #f0eee9; }
+  #cable[data-state=wait] { animation: wait .5s steps(2, jump-none) infinite alternate; }
+  @keyframes wait { to { opacity: .25; } }
   #pause { position: fixed; right: 18px; bottom: 18px; width: 60px; height: 56px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 5px 3px 5px 4px; }
   #pause[hidden] { display: none; }
   #pause::before { content: ''; display: block; width: 18px; height: 22px; margin: auto; border: solid currentColor; border-width: 0 6px; }

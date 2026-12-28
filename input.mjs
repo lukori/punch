@@ -21,15 +21,18 @@ export function microbit(onHit, onStatus, query = new URLSearchParams(location.s
 
 // The connect button, under the play button. Only browsers that can read a USB cable get it (Chrome and Edge on a computer).
 function cable(heard, gone) {
-  const button = document.createElement('button'), say = text => { button.textContent = text; };
+  const button = document.createElement('button');
+  // The micro:bit face. Its look tells the state, the words are in the tooltip: outline = not connected, blinking = connecting, full = connected, red = a problem.
+  button.innerHTML = '<svg viewBox="0 0 76 44" width="38" height="22" aria-hidden="true"><rect x="5" y="5" width="66" height="34" rx="17"/><circle cx="25" cy="22" r="5.5"/><circle cx="51" cy="22" r="5.5"/></svg>';
+  const say = (text, state) => { button.title = text; button.setAttribute('aria-label', text); button.dataset.state = state; };
   button.id = 'cable'; (document.querySelector('#panel') ?? document.body).append(button);
-  const idle = 'חיבור מיקרוביט'; say(idle);
+  const idle = 'חיבור מיקרוביט'; say(idle, 'off');
   let port = null;
   async function open(p) {
     if (port) return;
-    port = p; button.disabled = true; say('מתחבר…');
+    port = p; button.disabled = true; say('מתחבר…', 'wait');
     let lines = 0, problem = 'החיבור תפוס, לנסות שוב';       // usually another program holds the cable, such as server.py
-    const quiet = setTimeout(() => { if (!lines) say('אין נתונים מהמיקרוביט'); }, 3000);      // connected, but not running microbit/main.py
+    const quiet = setTimeout(() => { if (!lines) say('אין נתונים מהמיקרוביט', 'problem'); }, 3000);      // connected, but not running microbit/main.py
     try {
       await p.open({ baudRate: 115200 }); problem = idle;
       const reader = p.readable.getReader(), decoder = new TextDecoder();
@@ -37,10 +40,10 @@ function cable(heard, gone) {
         const { value, done } = await reader.read();
         if (done) break;
         const parts = (rest + decoder.decode(value, { stream: true })).split('\n'); rest = parts.pop().slice(-200);
-        for (const line of parts) { if (/^[AE],/.test(line) && !lines++) say('המיקרוביט מחובר'); heard(line.trim()); }
+        for (const line of parts) { if (/^[AE],/.test(line) && !lines++) say('המיקרוביט מחובר', 'on'); heard(line.trim()); }
       }
     } catch { /* busy, or unplugged */ }
-    clearTimeout(quiet); gone(); port = null; button.disabled = false; say(problem);
+    clearTimeout(quiet); gone(); port = null; button.disabled = false; say(problem, problem === idle ? 'off' : 'problem');
     p.close().catch(() => {});
   }
   button.onclick = async () => {
