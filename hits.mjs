@@ -12,6 +12,25 @@ export const DEFAULTS = {
 };
 
 const CLOCK_WINDOW = 600;   // ms
+const ECHO_LOCK = 80;       // ms
+
+// One blow can be read twice: the pad goes on shaking. A reading that comes too soon to be the next note of the
+// rhythm (EARLY ms before it, or ECHO of the way to it when the notes are close) is dropped: not a hit and not a mistake.
+// The same for a second reading around a note that was already hit.
+// The way is never counted as longer than about one beat, so a real extra blow in a long rest is still a mistake.
+export const ECHO = 0.6, EARLY = 200, SHAKE = 450;       // SHAKE: ms the pad may go on shaking, when the rhythm leaves room for it
+export class EchoGuard {
+  last = -Infinity;
+  // t: when, on the same clock as the notes. notes: the ones around now, in order, also those already played.
+  echo(t, notes, beat) {
+    const next = notes.find(n => !n.grade && n.t > this.last), most = Math.max(beat, SHAKE + EARLY), way = Math.min(most, next ? next.t - this.last : most);
+    if (t - this.last >= -EARLY && t - this.last < Math.max(way * ECHO, way - EARLY)) return true;
+    const near = notes.reduce((a, n) => !a || Math.abs(n.t - t) < Math.abs(a.t - t) ? n : a, null);
+    const on = near && Math.abs(near.t - t) <= EARLY;
+    this.last = on ? Math.max(t, near.t) : t;            // a reading a little before its note: count the shaking from the note itself
+    return !!on && !!near.grade && near.grade !== 'miss';
+  }
+}
 
 export class HitDetector {
   constructor(params = {}, onHit = () => {}, onRaw = () => {}) {
@@ -69,14 +88,14 @@ export class HitDetector {
     this.onRaw({ src: 'body', ms, power });
     if (power >= this.params.bodyPower && ms - this.lastHit >= this.params.bodyLock) {
       this.lastHit = ms;
-      this.hit('body', jolt, ms);
+      if (this.hit('body', jolt, ms) === false) this.lastHit = ms - this.params.bodyLock + ECHO_LOCK;     // the game dropped it as an echo: it must not hide the real blow after it
     }
   }
 
   hit(src, what, ms) {
     if (this.learning) this.learned[this.learning][src === 'tilt' ? 'pins' : 'jolts'].push(what);
     const side = this.learning ?? (src === 'tilt' ? this.sideOfPin(what) : this.sideOfJolt(what));
-    this.onHit({ src, side, ms, at: ms + this.offset });
+    return this.onHit({ src, side, ms, at: ms + this.offset });
   }
 
   sideOfPin(pin) {

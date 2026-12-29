@@ -1,13 +1,13 @@
 // Where hits come from. Every source calls onHit({ src, t, kind }):
 //   t = when it happened on the page's clock, kind = 'b' | 'p' | null (null = any hit).
 // A microphone source (boom / paf) can be added here without touching the game.
-import { HitDetector, DEFAULTS } from './hits.mjs';
+import { HitDetector, DEFAULTS } from './hits.mjs?v=3';
 
 export function microbit(onHit, onStatus, query = new URLSearchParams(location.search)) {
   const params = {};
   for (const k in DEFAULTS) if (Number(query.get(k))) params[k] = Number(query.get(k));
   const detector = new HitDetector(params, h => {
-    if (h.src === 'body') onHit({ src: 'microbit', t: h.at, kind: null });
+    if (h.src === 'body') return onHit({ src: 'microbit', t: h.at, kind: null });      // false = dropped as an echo
   });
   let seen = -Infinity;
   const heard = text => { if (/^[AE],/.test(text)) seen = performance.now(); detector.line(text, performance.now()); };

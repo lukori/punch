@@ -30,6 +30,7 @@ Run `python3 server.py`, then open
 | counter | 2 (was 4) | cost of a hit where there is no note; without it, hitting non-stop always won |
 | bodyPower | 700 | jolt needed for a hit (1000 = 1 g) |
 | bodyLock | 260 ms (was 180, every hit counted twice) | ignored after a hit |
+| ECHO / EARLY / SHAKE (`hits.mjs`, `EchoGuard`) | 0.6 / 200 / 450 ms | one blow read twice: a micro:bit reading too soon to be the next note of the rhythm, or around a note already hit, is dropped: not a hit and not a mistake (`echo` in the log). Works in Punch and Portals. Keyboard and touch are not filtered. The micro:bit's own program did not change: it does not know the rhythm |
 
 The warm-up measures how late your hits arrive and corrects for it, separately for each input.
 During a fight a constant delay keeps being corrected, half of it after each round.
@@ -61,7 +62,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
-- After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
+- After changing `hits.mjs` or `input.mjs`, raise their `?v=3` (in `index.html`, `portal/index.html`, `input.mjs`). After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
 - Two looks in `fight/look.mjs`, on the same figures and motion. The game opens in black and white (paper, ink, red); the small dot at the top right
   switches at any moment: red = go to color, black = go back (`stage.dress`, `?color=1` opens in color). `INKS` = the tones in ink.
   The color look is in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky

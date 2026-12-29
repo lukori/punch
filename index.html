@@ -49,7 +49,8 @@
   import { Lesson, LESSON } from './fight/lesson.mjs?v=2';
   import { Stage } from './fight/stage.mjs?v=2';
   import { HELP, measureOffset } from './rhythm.mjs';
-  import { microbit, keyboard, touch } from './input.mjs';
+  import { microbit, keyboard, touch } from './input.mjs?v=3';
+  import { EchoGuard } from './hits.mjs?v=3';
   import { startSound as wake, play, when, audio } from './sound.mjs';
   import { prepare, connect, sound } from './fight/impact.mjs?v=2';
 
@@ -84,9 +85,20 @@
   }, query);
   keyboard(onHit); touch(onHit);
 
+  // The micro:bit can read one blow twice. What comes too soon for the rhythm is dropped before anything sees it.
+  const guard = new EchoGuard();
+  function echo(h) {
+    const t = h.t - offsetOf(h.src);
+    if (h.src !== 'microbit') return false;
+    if (mode === 'warmup') return guard.echo(t, [], warm.beat);
+    if (mode === 'fight') return guard.echo(t, bout.notes.slice(Math.max(0, bout.next - 4), bout.next + 6), bout.beat);
+    if (mode === 'lesson') { const { k } = lesson.at(t); return guard.echo(t, [...lesson.round(k).notes, ...lesson.round(k + 1).notes], lesson.beat); }
+    return false;
+  }
   function onHit(h) {
     const now = performance.now();
     lastSrc = h.src;
+    if (echo(h)) { log.push(`  echo ${Math.round(h.t - offsetOf(h.src) - guard.last)}`); return false; }
     if (mode === 'after') { if (now > ready) start(wish); return; }
     if (mode === 'warmup') { warm.hits.push(h); stage.whiff(); sound('jab', { pan: .15 }); return; }
     if ((mode === 'fight' || mode === 'lesson') && h.t - offsetOf(h.src) < resumeAt - rules.good) return;   // still counting in
@@ -340,6 +352,6 @@
     box.append(copy); document.body.append(box);
     setInterval(() => { live.textContent = `micro:bit ${connected ? 'on' : 'off'}  offsets ${JSON.stringify(offsets)}\nstreak ${bout?.streak ?? '-'}  hp ${Math.round(bout?.playerHp ?? 0)} / ${Math.round(bout?.rivalHp ?? 0)}`; }, 250);
   }
-  window.punch = { stage, log, get mode() { return mode; }, get bout() { return bout; }, get lesson() { return lesson; }, get warm() { return warm; } };
+  window.punch = { stage, log, detector, get mode() { return mode; }, get bout() { return bout; }, get lesson() { return lesson; }, get warm() { return warm; } };
 </script>
 </html>

@@ -52,7 +52,8 @@
   import { Voyage, TUNING } from '../space/voyage.mjs';
   import { Duo } from '../space/duo.mjs';
   import { World } from '../space/ink.mjs';
-  import { microbit, keyboard, touch } from '../input.mjs';
+  import { microbit, keyboard, touch } from '../input.mjs?v=3';
+  import { EchoGuard } from '../hits.mjs?v=3';
   import { startSound, play, when, audio } from '../sound.mjs';
   import { Score, CHANNELS } from '../space/score.mjs';
 
@@ -78,8 +79,10 @@
   }, query);
   keyboard(onHit, true); touch(onHit);
 
+  const guard = new EchoGuard();      // the micro:bit can read one blow twice: what comes too soon for the rhythm is dropped
   function onHit(h) {
     if (!trip || pausedAt !== null || h.t - offsetOf(h.src) < resumeAt - tuning.good) return;
+    if (h.src === 'microbit' && guard.echo(h.t - offsetOf(h.src), trip.notes.slice(Math.max(0, trip.next - 6), trip.next + 10), trip.beat)) { log.push('  echo'); return false; }
     if (h.hand && !(trip instanceof Duo)) h.hand = undefined;
     log.push(`HIT ${h.src} ${h.hand ?? ''} ${Math.round(h.t - trip.start)}`);
     const note = trip.hit(h.t - offsetOf(h.src), h.hand);
