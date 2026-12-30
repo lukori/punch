@@ -91,7 +91,7 @@ Two looks: `/portal` is the ink version (`space/ink.mjs`): brush strokes redrawn
 real 3D whirls joined by ink veins, a detailed fighter ship, and a camera that swings around between dives.
 `/space-pixel` is the first pixel version (`space/world.mjs`, `space/pixel.html`), kept as it was.
 
-Two hands (`space/duo.mjs`): the button at the top switches and starts a new flight; one hand is the default. The right hand keeps
+Two hands (`space/duo.mjs`): the strokes at the top left (two = go to two hands, one = back to one hand) switch and start a new flight; one hand is the default. The right hand keeps
 a steady 4 for ever, as small drops on the thin vein. The left starts on the 1 only, then 1 and 3, 2 and 4, then between the beats
 (`LEFT`), moving on every `duoBars` 8 bars if the weaker hand hits 75%. Keys: F / J or the left / right arrows. The micro:bit cannot
 tell hands apart, so one hit on the pad (or space) plays every hand that is due. The left hand has the thick vein. (`apart` 78 px, `minor` 0.6 belong to the line version.)

@@ -17,12 +17,12 @@
   #panel[hidden] { display: none; }
   #go { width: 76px; height: 72px; padding: 0; background: #f0eee9; color: #0a0a0a; border: solid #0a0a0a; border-width: 6px 4px 6px 5px; }
   #go::before { content: ''; display: block; width: 24px; height: 28px; margin: auto; translate: 3px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-  #hands, #way { position: fixed; top: 16px; left: 16px; font-size: 17px; padding: 4px 20px; background: #f0eee9; color: #0a0a0a; }
-  #way { left: auto; right: 12px; top: 12px; width: 44px; height: 48px; min-height: 0; padding: 0; line-height: 0; border: 0; background: none; }
-  #way svg { width: 28px; height: 38px; overflow: visible; fill: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-  #hands:hover, #hands:focus-visible { background: #0a0a0a; color: #f0eee9; }
-  #way:hover, #way:focus-visible { background: none; rotate: -7deg; }
-  #way.dark { color: #f0eee9; }
+  #hands, #way { position: fixed; top: 12px; width: 44px; height: 48px; min-height: 0; padding: 0; line-height: 0; border: 0; background: none; color: #0a0a0a; }
+  #way { right: 12px; }
+  #hands { left: 12px; }
+  #way svg, #hands svg { width: 28px; height: 38px; overflow: visible; fill: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  #way:hover, #way:focus-visible, #hands:hover, #hands:focus-visible { background: none; color: #0a0a0a; rotate: -7deg; }
+  #way.dark, #hands.dark { color: #f0eee9; }
   #cable { position: fixed; bottom: env(safe-area-inset-bottom, 0); left: 50%; translate: -50% 0; padding: 14px 8px 8px; min-height: 44px; line-height: 0; background: none; border: 0; color: #0a0a0a; }
   #cable svg { display: block; width: 38px; height: 22px; overflow: visible; }      /* half the width of the play button */
   #cable rect { fill: #f0eee9; stroke: currentColor; stroke-width: 9; }
@@ -45,7 +45,7 @@
 <canvas id="space" role="img" aria-label="חללית טסה בין חורים שחורים"></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 <button id="pause" aria-label="הפסקה" hidden></button>
-<button id="hands">שתי ידיים</button>
+<button id="hands"></button>
 <button id="way"></button>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
@@ -179,9 +179,16 @@
   };
   $('#way').onclick = () => { look.line = look.line ? 0 : 1; localStorage.setItem('portals-line', look.line); way(); $('#way').blur(); };
   way();
+  // One stroke = one hand, two strokes = two hands. Like the drawing on the other side, it shows the other choice.
+  const hands = () => {
+    const strokes = two ? [''] : ['translate(-8 0)', 'translate(8 1) rotate(4 14 19)'];
+    $('#hands').innerHTML = `<svg viewBox="0 0 28 38" aria-hidden="true">${strokes.map(t => `<g transform="${t}"><g filter="url(#hand)">${LINE}</g></g>`).join('')}</svg>`;
+    $('#hands').setAttribute('aria-label', two ? 'לשחק ביד אחת' : 'לשחק בשתי ידיים');
+  };
+  hands();
   // Changing the number of hands always starts a new journey: at once if one is on.
   $('#hands').onclick = () => {
-    two = !two; $('#hands').textContent = two ? 'יד אחת' : 'שתי ידיים'; $('#hands').blur();
+    two = !two; hands(); $('#hands').blur();
     if (trip && pausedAt === null) launch(); else if (trip) { trip = null; pausedAt = null; world.reset(); }
   };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) pausedAt === null ? pause() : resume(); });
@@ -209,7 +216,7 @@
     if (hud.width !== Math.round(w * k) || hud.height !== Math.round(h * k)) { hud.width = Math.round(w * k); hud.height = Math.round(h * k); }
     for (const c of [hud, $('#space')]) { c.style.width = w + 'px'; c.style.height = h + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
-    $('#way').classList.toggle('dark', !!world.invert);
+    for (const id of ['#way', '#hands']) $(id).classList.toggle('dark', !!world.invert);
     if (!trip || pausedAt !== null) return;
     const ink = world.invert ? '#f0eee9' : '#0a0a0a', paper = world.invert ? '#0a0a0a' : '#f0eee9';
     const drawing = Math.floor(now / 1000 * look.boil);
