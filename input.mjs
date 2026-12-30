@@ -6,11 +6,18 @@ import { HitDetector, DEFAULTS } from './hits.mjs?v=3';
 export function microbit(onHit, onStatus, query = new URLSearchParams(location.search)) {
   const params = {};
   for (const k in DEFAULTS) if (Number(query.get(k))) params[k] = Number(query.get(k));
-  const detector = new HitDetector(params, h => {
-    if (h.src === 'body') return onHit({ src: 'microbit', t: h.at, kind: null });      // false = dropped as an echo
+  // Two micro:bits can play: A = the one on the cable, B = the other one, by radio. Each has its own detector, so both hands can hit together.
+  const listen = board => new HitDetector(params, h => {
+    if (h.src === 'body') return onHit({ src: 'microbit', board, t: h.at, kind: null });      // false = dropped as an echo
   });
+  const detector = listen('A'), other = listen('B');
+  other.params = detector.params;
   let seen = -Infinity;
-  const heard = text => { if (/^[AE],/.test(text)) seen = performance.now(); detector.line(text, performance.now()); };
+  const heard = text => {
+    const now = performance.now();
+    if (/^[AE],/.test(text)) seen = now;
+    if (text.startsWith('B,')) other.line('A' + text.slice(1), now); else detector.line(text, now);
+  };
   // On the computer that runs server.py the micro:bit arrives through it. On the site, the browser reads the cable itself.
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
     new EventSource('/events').onmessage = e => { if (e.data === '!off') seen = -Infinity; else heard(e.data); };

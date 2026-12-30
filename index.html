@@ -49,7 +49,7 @@
   import { Lesson, LESSON } from './fight/lesson.mjs?v=2';
   import { Stage } from './fight/stage.mjs?v=2';
   import { HELP, measureOffset } from './rhythm.mjs';
-  import { microbit, keyboard, touch } from './input.mjs?v=3';
+  import { microbit, keyboard, touch } from './input.mjs?v=4';
   import { EchoGuard } from './hits.mjs?v=3';
   import { startSound as wake, play, when, audio } from './sound.mjs';
   import { prepare, connect, sound } from './fight/impact.mjs?v=2';
@@ -86,10 +86,11 @@
   keyboard(onHit); touch(onHit);
 
   // The micro:bit can read one blow twice. What comes too soon for the rhythm is dropped before anything sees it.
-  const guard = new EchoGuard();
+  const guards = { A: new EchoGuard(), B: new EchoGuard() };      // each micro:bit shakes by itself
   function echo(h) {
     const t = h.t - offsetOf(h.src);
     if (h.src !== 'microbit') return false;
+    const guard = guards[h.board];
     if (mode === 'warmup') return guard.echo(t, [], warm.beat);
     if (mode === 'fight') return guard.echo(t, bout.notes.slice(Math.max(0, bout.next - 4), bout.next + 6), bout.beat);
     if (mode === 'lesson') { const { k } = lesson.at(t); return guard.echo(t, [...lesson.round(k).notes, ...lesson.round(k + 1).notes], lesson.beat); }
@@ -98,13 +99,13 @@
   function onHit(h) {
     const now = performance.now();
     lastSrc = h.src;
-    if (echo(h)) { log.push(`  echo ${Math.round(h.t - offsetOf(h.src) - guard.last)}`); return false; }
+    if (echo(h)) { log.push(`  echo ${Math.round(h.t - offsetOf(h.src) - guards[h.board].last)} ${h.board}`); return false; }
     if (mode === 'after') { if (now > ready) start(wish); return; }
     if (mode === 'warmup') { warm.hits.push(h); stage.whiff(); sound('jab', { pan: .15 }); return; }
     if ((mode === 'fight' || mode === 'lesson') && h.t - offsetOf(h.src) < resumeAt - rules.good) return;   // still counting in
-    if (mode === 'fight') { log.push(`HIT ${h.src} ${Math.round(h.t - bout.start)}`); bout.hit(h.t - offsetOf(h.src)); return; }
+    if (mode === 'fight') { log.push(`HIT ${h.src}${h.board ?? ""} ${Math.round(h.t - bout.start)}`); bout.hit(h.t - offsetOf(h.src)); return; }
     if (mode !== 'lesson') return;
-    log.push(`HIT ${h.src} ${Math.round(h.t - lesson.start)}`);
+    log.push(`HIT ${h.src}${h.board ?? ""} ${Math.round(h.t - lesson.start)}`);
     landed = false; lesson.hit(h.t - offsetOf(h.src));
     if (!landed && now - lastSwing > 200) { lastSwing = now; stage.whiff(); sound('whoosh'); }
   }
