@@ -1,7 +1,7 @@
 // The journey for two hands. The right hand keeps the same steady 4 from start to end;
 // the left hand begins with one hit a bar and learns to speak over it.
 // Every moment that has a hit, of either hand, is one hole.
-import { Voyage } from './voyage.mjs';
+import { Voyage } from './voyage.mjs?v=2';
 
 export const RIGHT = 'x.x.x.x.';
 export const LEFT = [
@@ -46,4 +46,21 @@ export class Duo extends Voyage {
     return best;
   }
   resumed() { this.lastHits = {}; }
+}
+
+// The other rhythm for two hands, a simpler one: the hands take turns and never hit together.
+// R = one (right hand), L = two (left hand). One, one, two.
+export const TURNS = [
+  'R.R.L...',   // one, one, two, -
+  'R.R.L.L.',   // one, one, two, two
+  'RRL.R.L.',   // one-one-two, one, two
+  'RRL.RRL.',   // one-one-two, one-one-two
+  'R.L.RRL.',   // one, two, one-one-two
+];
+export class Turns extends Duo {
+  levels() { return TURNS; }
+  above(level) { return (level + 1) % TURNS.length; }      // after the last one, around again
+  addBar(t0, pattern) {
+    [...pattern].forEach((c, i) => { if (c !== '.') this.notes.push({ t: t0 + i * this.beat / 2, level: this.level, hand: c === 'R' ? 'right' : 'left', off: null, grade: null }); });
+  }
 }

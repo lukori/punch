@@ -32,6 +32,7 @@ export class Voyage {
   }
 
   levels() { return RHYTHMS; }
+  above(level) { return Math.min(this.rhythms.length - 1, level + 1); }     // where a good player goes next
 
   // Two bars are always known ahead, so the dots and the holes can be shown early.
   write(until) {
@@ -51,7 +52,7 @@ export class Voyage {
     if (!done.length) return;
     const share = this.share(done);
     this.strays = 0;
-    const level = share >= 0.75 ? Math.min(this.rhythms.length - 1, this.level + 1) : share < 0.4 ? Math.max(0, this.level - 1) : this.level;
+    const level = share >= 0.75 ? this.above(this.level) : share < 0.4 ? Math.max(0, this.level - 1) : this.level;
     if (level !== this.level) { this.level = level; this.onEvent({ type: 'level', level, share }); }
   }
 

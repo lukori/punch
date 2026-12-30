@@ -96,6 +96,10 @@ a steady 4 for ever, as small drops on the thin vein. The left starts on the 1 o
 (`LEFT`), moving on every `duoBars` 8 bars if the weaker hand hits 75%. Keys: F / J or the left / right arrows. The micro:bit cannot
 tell hands apart, so one hit on the pad (or space) plays every hand that is due. The left hand has the thick vein. (`apart` 78 px, `minor` 0.6 belong to the line version.)
 
+Two rhythms for two hands, chosen with the two dots at the bottom right (seen only with two hands; the ring marks the one in use; changing starts a new flight):
+the right dot = the steady 4 above (`Duo`), the left dot = the hands take turns (`Turns`, `TURNS` in `space/duo.mjs`): one, one, two, where "two" is the other hand
+alone. Five patterns of that kind, moving on every `duoBars` bars at 75%, back a step under 40%, and after the last one around again. The bass plays both hands here.
+
 Two ways to see the rhythm, changed with the second button at the top, also in the middle of a flight (remembered; `?line=1` / `?line=0`):
 - **Line**: the original timeline down the middle, no drops. Every hit is a jump, the camera changes sides. As it always was.
 - **Drops** (default): every coming hit is a drop of ink on the vein, and the hit is the moment it touches the hole. Hits less than

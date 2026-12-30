@@ -22,7 +22,13 @@
   #hands { left: 12px; }
   #way svg, #hands svg { width: 28px; height: 38px; overflow: visible; fill: currentColor; stroke-linecap: round; stroke-linejoin: round; }
   #way:hover, #way:focus-visible, #hands:hover, #hands:focus-visible { background: none; color: #0a0a0a; rotate: -7deg; }
-  #way.dark, #hands.dark { color: #f0eee9; }
+  #rhythms { position: fixed; right: 18px; bottom: 78px; width: 60px; display: flex; justify-content: center; color: #0a0a0a; }      /* above the pause button; the first one is on the right */
+  #rhythms[hidden] { display: none; }
+  #rhythms button { width: 30px; height: 44px; min-height: 0; padding: 0; line-height: 0; border: 0; background: none; color: inherit; }
+  #rhythms svg { width: 28px; height: 42px; overflow: visible; fill: currentColor; stroke-linecap: round; }
+  #rhythms .paper { fill: #f0eee9; }      /* so the dots are seen on top of a hole */
+  #rhythms.dark .paper { fill: #0a0a0a; }
+  #way.dark, #hands.dark, #rhythms.dark { color: #f0eee9; }
   #cable { position: fixed; bottom: env(safe-area-inset-bottom, 0); left: 50%; translate: -50% 0; padding: 14px 8px 8px; min-height: 44px; line-height: 0; background: none; border: 0; color: #0a0a0a; }
   #cable svg { display: block; width: 38px; height: 22px; overflow: visible; }      /* half the width of the play button */
   #cable rect { fill: #f0eee9; stroke: currentColor; stroke-width: 9; }
@@ -47,10 +53,11 @@
 <button id="pause" aria-label="הפסקה" hidden></button>
 <button id="hands"></button>
 <button id="way"></button>
+<div id="rhythms" role="group" aria-label="קצב" hidden><button data-turns="0" aria-label="ארבע קבוע ביד ימין"></button><button data-turns="1" aria-label="חת, חת, שתיים"></button></div>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
-  import { Voyage, TUNING } from '../space/voyage.mjs';
-  import { Duo } from '../space/duo.mjs';
+  import { Voyage, TUNING } from '../space/voyage.mjs?v=2';
+  import { Duo, Turns } from '../space/duo.mjs?v=2';
   import { World } from '../space/ink.mjs';
   import { microbit, keyboard, touch } from '../input.mjs?v=4';
   import { EchoGuard } from '../hits.mjs?v=3';
@@ -69,7 +76,7 @@
   const hud = $('#hud'), g = hud.getContext('2d');
 
   let pausedAt = null, away = 0, resumeAt = 0;   // away = ms spent in pauses: the world's own clock stands still meanwhile
-  let score = null, trip = null, step = 0, connected = false, drifts = [], log = [], two = false, flash = { left: 0, right: 0 }, wrong = { left: 0, right: 0 };     // two = the player asked for two hands
+  let score = null, trip = null, step = 0, connected = false, drifts = [], log = [], two = false, turns = false, flash = { left: 0, right: 0 }, wrong = { left: 0, right: 0 };     // two = the player asked for two hands, turns = with the rhythm where they take turns
   const offsets = JSON.parse(localStorage.getItem('punch-offsets-2') ?? '{}');
   const offsetOf = src => offsets[src] ?? 0;
 
@@ -143,7 +150,7 @@
     await startSound();
     score?.stop(); score = new Score(audio(), music.volume);
     world.reset(); log = []; drifts = [];
-    trip = new (two ? Duo : Voyage)(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
+    trip = new (two ? turns ? Turns : Duo : Voyage)(performance.now() + 60000 / tuning.bpm * 4 + 300, tuning, onEvent);
     step = -16; pausedAt = null; resumeAt = 0;
     $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
@@ -188,9 +195,24 @@
   hands();
   // Changing the number of hands always starts a new journey: at once if one is on.
   $('#hands').onclick = () => {
-    two = !two; hands(); $('#hands').blur();
-    if (trip && pausedAt === null) launch(); else if (trip) { trip = null; pausedAt = null; world.reset(); }
+    two = !two; hands(); rhythms(); $('#hands').blur(); anew();
   };
+  function anew() { if (trip && pausedAt === null) launch(); else if (trip) { trip = null; pausedAt = null; world.reset(); } }
+  // Two dots, only with two hands: the right one = steady 4 against the other hand, the left one = the hands take turns. A ring marks the one in use.
+  const DOT = '<path d="M14.3 15.6C17.6 15.3 19.7 18 19.4 21 19.1 24 16.6 25.9 13.6 25.5 10.6 25.1 8.8 22.8 9.2 20 9.6 17.4 11.6 15.8 14.3 15.6Z"/>';
+  const RING = '<path d="M16.4 10.6C10 8.8 4 13.4 3.9 20.2 3.8 27.2 9.2 31.6 15.2 31 21.4 30.4 25.2 25.4 24.6 19.4 24.1 14.4 20.8 11.2 15.6 10.2" fill="none" stroke="currentColor" stroke-width="2.1"/>';
+  const rhythms = () => {
+    $('#rhythms').hidden = !two;
+    for (const b of document.querySelectorAll('#rhythms button')) {
+      const on = (b.dataset.turns === '1') === turns;
+      b.innerHTML = `<svg viewBox="0 0 28 42" aria-hidden="true"><circle class="paper" cx="14.3" cy="20.6" r="${on ? 13.6 : 8}"/><g filter="url(#hand)">${DOT}${on ? RING : ''}</g></svg>`; b.setAttribute('aria-pressed', on);
+    }
+  };
+  for (const b of document.querySelectorAll('#rhythms button')) b.onclick = () => {
+    b.blur(); const want = b.dataset.turns === '1'; if (want === turns) return;
+    turns = want; rhythms(); anew();
+  };
+  rhythms();
   addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) pausedAt === null ? pause() : resume(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -204,7 +226,7 @@
       if (step % 4 === 0 && (counting || (channels(t) < 2 && trip.metronome() > 0.3))) play.tick(t, step % 16 === 0);    // once the drums play, they are the metronome
       if (counting) continue;
       const bar = trip.start + Math.floor(step / 16) * trip.beat * 4, wanted = Array(8).fill('.');
-      for (const n of trip.notes.slice(-40)) if (n.hand !== 'right') {      // with two hands the bass plays the left one
+      for (const n of trip.notes.slice(-40)) if (n.hand !== 'right' || trip instanceof Turns) {      // with two hands the bass plays the left one, or both when they take turns
         const e = Math.round((n.t - bar) / trip.beat * 2); if (e >= 0 && e < 8) wanted[e] = 'x'; }
       score.step(step, when(t), trip.beat / 1000, channels(bar), wanted.join(''));
     }
@@ -216,7 +238,7 @@
     if (hud.width !== Math.round(w * k) || hud.height !== Math.round(h * k)) { hud.width = Math.round(w * k); hud.height = Math.round(h * k); }
     for (const c of [hud, $('#space')]) { c.style.width = w + 'px'; c.style.height = h + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
-    for (const id of ['#way', '#hands']) $(id).classList.toggle('dark', !!world.invert);
+    for (const id of ['#way', '#hands', '#rhythms']) $(id).classList.toggle('dark', !!world.invert);
     if (!trip || pausedAt !== null) return;
     const ink = world.invert ? '#f0eee9' : '#0a0a0a', paper = world.invert ? '#0a0a0a' : '#f0eee9';
     const drawing = Math.floor(now / 1000 * look.boil);
