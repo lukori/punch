@@ -62,7 +62,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
-- After changing `hits.mjs` or `input.mjs`, raise their `?v=3` (in `index.html`, `portal/index.html`, `input.mjs`). After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
+- After changing `hits.mjs` or `input.mjs`, raise their `?v=` number (in `index.html`, `portal/index.html`, `input.mjs`). After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
 - Two looks in `fight/look.mjs`, on the same figures and motion. The game opens in black and white (paper, ink, red); the small dot at the top right
   switches at any moment: red = go to color, black = go back (`stage.dress`, `?color=1` opens in color). `INKS` = the tones in ink.
   The color look is in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky
@@ -113,3 +113,11 @@ start of a bar. A hit plays a bell in the harmony of that bar. The ticking stops
 `/portal?debug` has tuning buttons. Defaults: bpm 84, good 200 ms, back 13 / far 40 (camera distance behind / from the side),
 swing 95 (degrees around the ship), diveEvery 6 (holes between flying straight through one), spacing 56, softness 130 ms,
 boil 9 (redraws per second), fringe 0.7 (red/cyan edge), flipEvery 16, quietAfter 16.
+
+## Two micro:bits
+
+The same `microbit/main.py` runs on both. The one on batteries sends its motion by radio (group 76, channel 42) to the one on the cable, which passes both to the computer: `A,...` = its own, `B,...` = the other one. Each has its own hit detector and echo guard (`input.mjs`), so both hands can hit together; the games do not tell right from left. One micro:bit alone works as before.
+
+- Picture on the micro:bit: small square = alone, big square = hears the other one.
+- A new micro:bit first needs MicroPython 2.1.2 (the official `micropython-microbit-v2.1.2.hex`, copied onto the MICROBIT drive; this erases what was on it). Then stop the server and run `python3 flash.py`.
+- Measured 2026-12-30, 12 s side by side: about 49 samples a second from each, longest gap 30 ms.
