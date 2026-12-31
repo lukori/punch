@@ -45,14 +45,14 @@
 <button id="pause" aria-label="הפסקה" hidden></button>
 <div id="panel"><button id="go" aria-label="להתחיל"></button></div>
 <script type="module">
-  import { Bout, RIVALS, RULES } from './fight/bout.mjs?v=2';
-  import { Lesson, LESSON } from './fight/lesson.mjs?v=2';
-  import { Stage } from './fight/stage.mjs?v=2';
+  import { Bout, RIVALS, RULES } from './fight/bout.mjs?v=3';
+  import { Lesson, LESSON } from './fight/lesson.mjs?v=3';
+  import { Stage } from './fight/stage.mjs?v=3';
   import { HELP, measureOffset } from './rhythm.mjs';
   import { microbit, keyboard, touch } from './input.mjs?v=4';
   import { EchoGuard } from './hits.mjs?v=3';
   import { startSound as wake, play, when, audio } from './sound.mjs';
-  import { prepare, connect, sound } from './fight/impact.mjs?v=2';
+  import { prepare, connect, sound, KO_SECOND } from './fight/impact.mjs?v=3';
 
   const $ = s => document.querySelector(s), THEMES = { ink: ['#0a0a0a', '#f0eee9', '#db2117', '#0a0a0a'], color: ['#141019', '#fbeccd', '#d92a1c', '#1f6473'] };
   let [INK, PAPER, RED, MINE] = THEMES.ink;
@@ -67,6 +67,7 @@
   let level = 0, bout = null, lesson = null, warm = null, step = 0, ready = 0, warmed = false;
   let wish = query.has('lesson') ? 'lesson' : 'fight', shown = 1;     // the old training is still there, at /fight?lesson
   let resumeAt = 0, held = null;   // held = what was being played when the pause began
+  let ko = 0;                   // when the letters K.O. land. 0 = no knockout
   let calls = [], flash = 0, wrong = 0, lastSwing = 0, landed = false, drifts = [], log = [], connected = false;
 
   // ---- timing correction, remembered per input and shared with the other games --------------
@@ -120,7 +121,7 @@
     $('#panel').hidden = false; $('#pause').hidden = true;
   }
   function clear(rival) {
-    stage.reset(rival); stage.ending = null; calls = []; step = -8; drifts = []; held = null;
+    stage.reset(rival); stage.ending = null; ko = 0; calls = []; step = -8; drifts = []; held = null;
     $('#panel').hidden = true; $('#pause').hidden = false; document.activeElement?.blur();
   }
   async function start(what) {
@@ -219,9 +220,10 @@
     else if (e.type === 'hurt') { stage.strike('foe', 'light'); sound('hurt', { pan: -.15 }); log.push('  hurt'); }
     else if (e.type === 'over') {
       const win = e.result === 'win', last = level === RIVALS.length - 1, { best, alone } = bout;
-      $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); sound('fall', { at: when(now + 520), pan: win ? .4 : -.4 }); setTimeout(() => play.bell(), 700); mode = 'ending'; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
+      $('#pause').hidden = true; stage.finish(win ? 'me' : 'foe'); sound('fall', { at: when(now + 520), pan: win ? .4 : -.4 }); setTimeout(() => play.bell(), win ? 2300 : 700); mode = 'ending'; log.push(`OVER ${e.result} best=${best} alone=${alone}`); saveLog();
+      if (win) { ko = now + 640; sound('ko', { at: when(ko) }); }          // just after he hits the ground
       if (win) level = last ? 0 : level + 1;
-      setTimeout(() => { mode = 'after'; ready = performance.now() + 700; panel('fight', 'לקרב הבא'); }, 2300);
+      setTimeout(() => { mode = 'after'; ready = performance.now() + 700; panel('fight', 'לקרב הבא'); }, win ? 3400 : 2300);
     }
   }
   // Kept by server.py in logs/last.txt, on this computer only.
@@ -293,10 +295,29 @@
     if (hud.width !== Math.round(W * k) || hud.height !== Math.round(H * k)) { hud.width = Math.round(W * k); hud.height = Math.round(H * k); }
     for (const c of [hud, $('#stage')]) { c.style.width = W + 'px'; c.style.height = H + 'px'; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); drawing = Math.floor(now / 1000 * look.boil);
-    drawLine(now);
+    drawLine(now); if (ko && now >= ko) knockout(now);
     if (mode === 'fight' || mode === 'ending' || held?.mode === 'fight') {
       const w = Math.min(W / 2 - 34, 480);
       health(W / 2 - 14, w, bout.playerHp, 'אני', MINE, -1); health(W / 2 + 14, w, bout.rivalHp, `${bout.rival.name} · ${Math.round(bout.rival.bpm)}`, RED, 1);
+    }
+  }
+  // K.O. in wide brush strokes. The K lands with its sound, the O with the second one, and they stay until the next fight.
+  function knockout(now) {
+    const size = Math.min(W * .27, H * .42), cy = H * .42;
+    const stroke = (pts, wide, id) => { const l = [], r = []; pts.forEach(([x, y], i) => { const [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(bx - ax, by - ay) || 1, u = i / (pts.length - 1), h = wide * (.56 - .26 * u + wob(id + i) * .025); l.push([x - (by - ay) / d * h, y + (bx - ax) / d * h]); r.unshift([x + (by - ay) / d * h, y - (bx - ax) / d * h]); }); return [...l, ...r]; };
+    const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => { const u = i / 8, v = 1 - u; return [0, 1].map(k => a[k] * v * v + 2 * b[k] * u * v + c[k] * u * u); });
+    const dot = x => Array.from({ length: 12 }, (_, i) => { const a = i / 12 * 6.283, r = .115 * (1 + wob(i + x * 9) * .08); return [x + Math.cos(a) * r, .43 + Math.sin(a) * r]; });
+    const ring = Array.from({ length: 29 }, (_, i) => { const a = -1.9 + i / 28 * 6.55; return [.88 + Math.cos(a) * .37, Math.sin(a) * .43]; });
+    const K = [stroke(bend([-1.22, -.56], [-1.17, 0], [-1.23, .56]), .25, 1), stroke(bend([-.5, -.54], [-.78, -.12], [-1.12, .08]), .23, 20), stroke(bend([-.98, -.06], [-.72, .2], [-.4, .55]), .27, 40), dot(-.12)];
+    const O = [stroke(ring, .25, 60), dot(1.55)];
+    for (const [parts, at, mid] of [[K, ko, -.75], [O, ko + KO_SECOND, .95]]) {
+      const age = now - at; if (age < 0) continue;
+      const u = Math.min(1, age / 110), big = calm ? 1 : 1 + (1 - u) ** 2 * 1.6 + (u === 1 ? .05 * Math.exp(-(age - 110) / 90) : 0);
+      g.save(); g.globalAlpha = calm ? 1 : Math.min(1, .3 + u); g.translate(W / 2 + (mid - .16) * size, cy); g.rotate(-.05); g.scale(size * big, size * big); g.lineJoin = 'round';
+      const path = p => { g.beginPath(); for (const [x, y] of p) g.lineTo(x - mid, y); g.closePath(); };
+      g.strokeStyle = PAPER; g.lineWidth = .13; for (const p of parts) { path(p); g.stroke(); }
+      g.fillStyle = RED; for (const p of parts) { path(p); g.fill(); }
+      g.restore();
     }
   }
   function drawLine(now) {

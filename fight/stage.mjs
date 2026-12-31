@@ -1,8 +1,8 @@
 // The arena, the camera and everything that makes a hit feel big: freeze, stretch, rays, ink drops, flash.
 import * as THREE from '../vendor/three.module.js';
 import { brush, stroke } from '../space/ink.mjs';
-import { Painter, SKIES, light, matter, line, leaf, loft, join } from './look.mjs?v=2';
-import { Figure } from './figure.mjs?v=2';
+import { Painter, SKIES, light, matter, line, leaf, loft, join } from './look.mjs?v=3';
+import { Figure } from './figure.mjs?v=3';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));

@@ -24,6 +24,24 @@ class Mix {
   grit(from, to, length, gain, hold = 9) { let ph = 0, v = 0; for (let i = 0, n = S(length); i < n; i++) { const u = i / n; ph += from * (to / from) ** u / RATE; if (i % hold === 0) v = Math.round(((ph % 1 < .5 ? 1 : -1) * .5 + rnd() * .7) * 5) / 5; this.add(i, v * gain * (1 - u) ** 2); } return this; }
   ring(freqs, decay, gain, at = 0) { freqs.forEach((f, k) => { for (let i = 0, n = S(decay * 6); i < n; i++) { const t = i / RATE, y = Math.sin(6.2832 * f * t) * Math.exp(-t / (decay / (1 + k * .4))) * gain / (1 + k * .5); this.add(S(at) + i, y * (k % 2 ? 1 : .6), y * (k % 2 ? .6 : 1)); } }); return this; }
   tail(gain, decay, dark = 1400) { return this.noise('low', dark, .6, decay, gain, .012, 1, .008); }
+  // A voice, the way the old machines spoke: a buzz (the throat) through five moving resonances (the mouth).
+  // path = [seconds, pitch, loudness, breath, F1, F2, F3], gliding from one to the next.
+  voice(path, gain, at = 0) {
+    const n = S(path.at(-1)[0]), wide = [90, 110, 150, 220, 300], f = [0, 0, 0, 3500, 4400], c = wide.map(() => [0, 0, 0, 0, 0]);
+    let ph = 0, k = 0, x1 = 0, y1 = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE; while (t > path[k + 1][0]) k++;
+      const a = path[k], b = path[k + 1], u = (t - a[0]) / (b[0] - a[0]), e = u * u * (3 - 2 * u), v = j => a[j] + (b[j] - a[j]) * e;
+      if (i % 48 === 0) { f[0] = v(4); f[1] = v(5); f[2] = v(6); c.forEach((q, j) => { const r = Math.exp(-Math.PI * wide[j] / RATE); q[2] = -r * r; q[1] = 2 * r * Math.cos(6.2832 * f[j] / RATE); q[0] = 1 - q[1] - q[2]; }); }
+      ph = (ph + v(1) * (1 + .012 * Math.sin(t * 34)) / RATE) % 1;
+      const o6 = ph / .6, open = ph < .6 ? 6.75 * (o6 * o6 - o6 ** 3) : 0, flow = open - x1; x1 = open;      // the throat opens slowly and shuts fast
+      let y = flow * 26 * v(2) + rnd() * v(3) * .5;
+      for (const q of c) { const o = q[0] * y + q[1] * q[3] + q[2] * q[4]; q[4] = q[3]; q[3] = o; y = o; }
+      this.add(S(at) + i, (y - y1 * .85) * 2.4 * gain); y1 = y;      // a shout is bright
+    }
+    return this;
+  }
+  echo(time, back) { const d = S(time); for (let i = d; i < this.l.length; i++) { this.l[i] += this.r[i - d] * back; this.r[i] += this.l[i - d] * back * .8; } return this; }
   // Push into the loudness of modern games, then bring the top to `peak`.
   done(drive, peak) {
     let top = 0; const n = this.l.length, fade = S(.02);
@@ -47,7 +65,13 @@ export const SOUNDS = {
   // The player is hit: close, dull, with a short ringing in the ears.
   hurt: () => new Mix(1).crack(.5).noise('low', 300, .9, .09, 3).sub(150, 36, .04, .2, 1.9).slap(600, 1.2, [0, .01]).ring([3150], .22, .045, .03).tail(.25, .2, 500).done(2.2, .92),
   fall: () => new Mix(.9).noise('low', 260, .8, .09, 2.8).sub(110, 34, .04, .17, 1.8).slap(500, .8, [0, .03, .07]).noise('band', 1500, .5, .16, .2, .03, 1).tail(.3, .22, 800).done(2, .85),
+  // The announcer: "K" at 0, "O" at KO_SECOND.
+  ko: () => new Mix(2.6).noise('band', 2700, 1.6, .008, 2.4).voice([
+    [0, 150, 0, .5, 480, 2050, 2750], [.05, 158, 0, .45, 500, 1950, 2600], [.075, 162, 1, .04, 540, 1880, 2550], [.24, 166, 1, .03, 460, 2020, 2600], [.4, 150, .85, .03, 330, 2200, 2800],
+    [.5, 158, .75, .03, 430, 1350, 2450], [.57, 164, 1.1, .04, 570, 980, 2400], [.85, 142, 1.05, .04, 520, 900, 2380], [1.2, 108, .7, .05, 390, 780, 2300], [1.42, 88, 0, 0, 360, 740, 2300]], 1)
+    .echo(.17, .3).sub(120, 34, .05, .22, .5).done(1.5, 1),
 };
+export const KO_SECOND = 500;      // ms from the start of the voice to the "O"
 const TAKES = 3;          // three takes of each, so two equal blows never sound copied
 const MOVE = { uppercut: 'heavy', round: 'heavy', mega: 'finisher', flying: 'finisher' };
 const buffers = {}; let ctx, bus;

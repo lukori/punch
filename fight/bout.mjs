@@ -11,8 +11,8 @@
 // One note missed: the rival strikes and I block it. Two in a row: his blows land.
 export const RULES = {
   good: 200,                      // ms from the beat that still counts
-  learn: 8, fade: 4, alone: 4,    // clean bars in each stage
-  lights: 0.6, heavy: 0.7, finisher: 1.7,   // damage, out of 100. lights = all the light blows of a bar together
+  learn: 4, fade: 2, alone: 2,    // clean bars in each stage
+  lights: 1.2, heavy: 1.4, finisher: 3.4,   // damage, out of 100. lights = all the light blows of a bar together
   fadeBonus: 1.5, aloneBonus: 2,  // damage is multiplied while the line fades / is gone
   hurt: 7,                        // damage to me from each blow I take
   heal: 1.5,                      // what I get back for a clean bar

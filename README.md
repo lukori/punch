@@ -39,10 +39,14 @@ The last session's timing is saved in `logs/last.txt`.
 
 # The 3D fight (`/punch`)
 
-Everything is counted in bars. A rhythm starts with the whole line on screen for `learn` 8 clean bars, fades out over `fade` 4,
-and stays away for `alone` 4. Then the rival shows a new rhythm for one bar (red drops, his blows) and the line is back.
+Everything is counted in bars. A rhythm starts with the whole line on screen for `learn` 4 clean bars, fades out over `fade` 2,
+and stays away for `alone` 2. Then the rival shows a new rhythm for one bar (red drops, his blows) and the line is back.
 Only clean bars count. The first miss brings the line back faintly, two in a row bring it back fully. The ticking always stays.
-Every fight opens with a steady 4; three rhythms per rival (`RIVALS` in `fight/bout.mjs`). A fight takes about 2-3 minutes.
+Every fight opens with a steady 4; three rhythms per rival (`RIVALS` in `fight/bout.mjs`). A fight takes about 60-90 seconds.
+This is half of what it was, for showing the game to people. The long fights: learn 8, fade 4, alone 4, lights 0.6, heavy 0.7, finisher 1.7
+(`/punch?learn=8&fade=4&alone=4&lights=0.6&heavy=0.7&finisher=1.7`, 2-3 minutes).
+A win ends with K.O.: `knockout` in `index.html` draws it in brush strokes, `ko` in `fight/impact.mjs` is the announcer, a computed voice.
+The K lands with the first syllable, the O with the second (`KO_SECOND`), and they stay until the next fight.
 
 The last hit of a clean bar is heavy, of every second clean bar in a row a finisher. Hits count 1.5 times while the line fades
 and double when it is gone. One missed hit: the rival strikes and you block. From the second miss in a row his blows land.
@@ -62,7 +66,7 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
 - Pause: the button in the corner or Escape. Resuming counts 4 beats in; the pause itself is never a miss
 - The rhythm line stands in the middle of the screen in Punch (in Portals only in the line version), with the ring of "now" at half height and an empty line below
   (it was at x = 62 on the left, ring at the bottom). It shows 3.2 beats ahead (was 4)
-- After changing `hits.mjs` or `input.mjs`, raise their `?v=` number (in `index.html`, `portal/index.html`, `input.mjs`). After changing a file in `fight/`, raise `?v=2` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
+- After changing `hits.mjs` or `input.mjs`, raise their `?v=` number (in `index.html`, `portal/index.html`, `input.mjs`). After changing a file in `fight/`, raise `?v=3` in `index.html`, `fight/stage.mjs` and `fight/figure.mjs` together, or browsers mix old and new files
 - Two looks in `fight/look.mjs`, on the same figures and motion. The game opens in black and white (paper, ink, red); the small dot at the top right
   switches at any moment: red = go to color, black = go back (`stage.dress`, `?color=1` opens in color). `INKS` = the tones in ink.
   The color look is in the direction of Blue Eye Samurai: painted animation, flat colour in two tones, thin dark lines, a sky
@@ -71,8 +75,8 @@ bar after 16 in a row; tag `checkpoint-both-games-good`.)
   smaller picture by itself. `fringe` is 0.43 of its value in color. Portals keeps the ink look (only the brush strokes are shared, `space/ink.mjs`).
   Earlier looks: `checkpoint-punch-motion` (ink, new motion), `checkpoint-punch-new-look` (ink, old motion), `checkpoint-line-and-hollow-drops`
 
-`/punch?debug` tuning: good 200 ms, learn 8, fade 4, alone 4 (bars), lights 0.6 (all light blows of a bar) / heavy 0.7 /
-finisher 1.7 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.
+`/punch?debug` tuning: good 200 ms, learn 4, fade 2, alone 2 (bars), lights 1.2 (all light blows of a bar) / heavy 1.4 /
+finisher 3.4 (damage out of 100), hurt 7, tempo 1, boil 10, fringe 0.7.
 
 Sound: `fight/impact.mjs` builds every blow from layers (crack, slap, body, sub, old-arcade grit, tail), three takes of each,
 computed once while the menu shows. Nothing is a recording. `volume` 0.9. The old simple blows are still in `sound.mjs` (2D game).
